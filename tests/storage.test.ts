@@ -21,7 +21,7 @@ test('first run: isFirstRun true, loadConfig returns defaults', async () => {
   const s = createStorage(memoryFs(), HOME, clock)
   expect(await s.isFirstRun()).toBe(true)
   expect(await s.loadConfig()).toEqual({ config: defaultConfig(), trusted: false, broken: false })
-  expect(s.dir).toBe('/home/u/.claude-workout')
+  expect(s.dir).toBe('/home/u/.git-swole')
 })
 
 test('config and plan round trip; isFirstRun flips', async () => {
@@ -39,7 +39,7 @@ test('config and plan round trip; isFirstRun flips', async () => {
 
 test('corrupt files fall back', async () => {
   const fs = memoryFs()
-  const d = `${HOME}/.claude-workout`
+  const d = `${HOME}/.git-swole`
   fs.files.set(`${d}/config.json`, '{')
   fs.files.set(`${d}/plan.json`, '{"exercises":[]}')
   fs.files.set(`${d}/state.json`, '"x"')
@@ -168,7 +168,7 @@ test('memoryFs seeded files have a consistent version', async () => {
 
 // ---------- config.json edits reach the plan (item: level/goal/limits edits) ----------
 
-const planPath = `${HOME}/.claude-workout/plan.json`
+const planPath = `${HOME}/.git-swole/plan.json`
 
 test('premade plan follows config goal, level and limits edits, and is saved', async () => {
   const fs = memoryFs()

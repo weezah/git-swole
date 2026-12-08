@@ -2,7 +2,7 @@
 
 Get swole while Claude cooks. git-swole is a Claude Code mod that turns the time you spend waiting on Claude into short exercise breaks: a few push-ups, some squats, a stretch, a glass of water. It spreads the work across your whole body during the day, tracks your sets and keeps a streak. Yes, it talks like a gym bro. Light weight, baby.
 
-Everything stays on your computer, in `~/.claude-workout`.
+Everything stays on your computer, in `~/.git-swole`.
 
 ## Setup
 
@@ -65,7 +65,7 @@ If the pane is hidden you get a short message instead. Open the pane with `ctrl+
 - **Streak:** a day counts when you do at least half your daily sets. Days you don't use Claude, and paused days, don't break it.
 - **Daily summary:** your first prompt of the day shows yesterday's report.
 - **Getting stronger:** with the build-muscle goal, an exercise you always finish goes up a little each week.
-- **Settings:** edit `~/.claude-workout/config.json` (run `/swole config` to see it). Changes apply on your next prompt.
+- **Settings:** edit `~/.git-swole/config.json` (run `/swole config` to see it). Changes apply on your next prompt.
 - **Safety:** these are light bodyweight moves, but listen to your body. Use the limits and the notes in setup for anything that hurts. Desk-edge dips need a sturdy desk, never a rolling chair.
 
 ## More

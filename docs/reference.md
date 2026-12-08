@@ -1,6 +1,6 @@
 # git-swole reference
 
-A Claude Code mod that turns waiting on Claude into short exercise breaks, in full gym-bro mode (self-aware parody; no pain, no gain, hydrate or diedrate). A git-swole pane sits beside the chat and offers one small set at a time (push-ups, squats, stretches and so on), paced by how you use Claude. It tracks sets, water, a daily streak and optional progression. All data stays local in `~/.claude-workout`.
+A Claude Code mod that turns waiting on Claude into short exercise breaks, in full gym-bro mode (self-aware parody; no pain, no gain, hydrate or diedrate). A git-swole pane sits beside the chat and offers one small set at a time (push-ups, squats, stretches and so on), paced by how you use Claude. It tracks sets, water, a daily streak and optional progression. All data stays local in `~/.git-swole`.
 
 ## Run
 
@@ -79,7 +79,7 @@ The week strip is the 7 days ending on the summary day, oldest first, by weekday
 
 ## Files
 
-All in `~/.claude-workout/`:
+All in `~/.git-swole/`:
 
 - `config.json`: your settings (goal, level, limits, notes, pacing, dailyCap, snoozeMinutes, water, streakThreshold, progression, dayStartsAtHour). Edits apply on your next prompt (or within a minute in an open pane). Invalid fields fall back to defaults. `config.json` is the authority for goal, level and limits:
   - with a **premade** plan, changing `goal`, `level` or `limits` rebuilds the premade plan to match and saves it to `plan.json`;
@@ -141,12 +141,12 @@ Type-check needs `.claude-plugin/types/claude-code/index.d.ts` (gitignored). If 
 
 ## Manual check
 
-Not automated; run it yourself. First, if `~/.claude-workout` exists, back it up: `mv ~/.claude-workout ~/.claude-workout.bak` (restore afterwards).
+Not automated; run it yourself. First, if `~/.git-swole` exists, back it up: `mv ~/.git-swole ~/.git-swole.bak` (restore afterwards).
 
 1. Open two terminal tabs (A and B), each running `claude --plugin-dir /path/to/git-swole`. Onboarding appears. Pick a premade plan with pacing "every 1 prompt".
 2. [ ] Send a prompt in tab A. The set appears in both panes within 3 s.
-3. [ ] Press `d` in tab B. Both panes clear and Sets goes to 1/8. Exactly one `done` line is added to `~/.claude-workout/history-YYYY-MM.jsonl` for the current month.
+3. [ ] Press `d` in tab B. Both panes clear and Sets goes to 1/8. Exactly one `done` line is added to `~/.git-swole/history-YYYY-MM.jsonl` for the current month.
 4. [ ] Hide the pane in tab A, then send a prompt. You get one toast. `/swole done` clears the set.
-5. [ ] Write `{` into `~/.claude-workout/plan.json` and send a prompt. The notice line appears, the premade plan is used, and nothing crashes.
+5. [ ] Write `{` into `~/.git-swole/plan.json` and send a prompt. The notice line appears, the premade plan is used, and nothing crashes.
 6. [ ] Snooze a set (`s`). The pane shows "Next set in 10 min" and counts down; after 10 minutes the set comes back without sending a prompt. `/swole done` also finishes a snoozed set early.
-7. [ ] Clean up: `rm -rf ~/.claude-workout`. Only if you made a backup in the first step, restore it: `mv ~/.claude-workout.bak ~/.claude-workout`.
+7. [ ] Clean up: `rm -rf ~/.git-swole`. Only if you made a backup in the first step, restore it: `mv ~/.git-swole.bak ~/.git-swole`.

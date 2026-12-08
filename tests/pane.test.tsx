@@ -56,8 +56,8 @@ async function setup($: any, on: any, patch: (s: State, now: number) => Partial<
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   const fs = memoryFs()
-  fs.files.set(`${HOME}/.claude-workout/config.json`, JSON.stringify(cfg))
-  for (const [k, v] of Object.entries(files)) fs.files.set(`${HOME}/.claude-workout/${k}`, v)
+  fs.files.set(`${HOME}/.git-swole/config.json`, JSON.stringify(cfg))
+  for (const [k, v] of Object.entries(files)) fs.files.set(`${HOME}/.git-swole/${k}`, v)
   const storage = createStorage(fs, HOME, { now: () => NOW })
   const base = emptyState(dayKey(NOW, cfg.dayStartsAtHour))
   await storage.mutateState(cfg, () => ({ state: { ...base, ...patch(base, NOW) }, result: null }))
@@ -145,7 +145,7 @@ test('a storage error during a press shows a notice and does not throw', async (
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   broken.read = true
   await ui.press({ key: 'done' })
-  expect(await ui.find({ type: 'Text', text: /git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /git-swole dropped the bar: couldn't read ~\/\.git-swole \(.*EIO/ })).toBeTruthy()
   broken.read = false
   await ui.unmount()
 })

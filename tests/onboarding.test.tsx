@@ -8,7 +8,7 @@ import { dayKey } from '../src/core/day'
 import type { Config, Exercise, Plan, State } from '../src/core/types'
 
 const HOME = '/home/u'
-const DIR = `${HOME}/.claude-workout`
+const DIR = `${HOME}/.git-swole`
 const NOW = new Date(2026, 11, 8, 12, 0).getTime()
 const TODAY = dayKey(NOW, 4)
 const USAGE = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }

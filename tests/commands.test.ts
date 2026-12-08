@@ -63,7 +63,7 @@ async function setup(
   on('ui.panes', () => ({ value: [{ id: 'workout', title: 'git-swole', isShown: placed, isFocused: false, isPlaced: placed }] }))
   const cfg = { ...cfg0, ...o.config }
   const fs = memoryFs()
-  fs.files.set(`${HOME}/.claude-workout/config.json`, JSON.stringify(cfg))
+  fs.files.set(`${HOME}/.git-swole/config.json`, JSON.stringify(cfg))
   const storage = createStorage(fs, HOME, { now: () => NOW })
   // quiet by default: nothing due on the first prompt
   const base = { ...emptyState(TODAY), lastResolvedAt: NOW - 1000, water: { count: 0, lastAt: NOW - 1000, remindedAt: null } }
@@ -247,7 +247,7 @@ test('setup opens the pane in onboarding view', async ($, on) => {
 test('config shows path, json and the edit hint', async ($, on) => {
   const { clock, cfg } = await setup($, on)
   const t = await run($, clock, 'config')
-  expect(t).toContain(`${HOME}/.claude-workout/config.json`)
+  expect(t).toContain(`${HOME}/.git-swole/config.json`)
   expect(t).toContain('```json')
   expect(t).toContain(JSON.stringify(cfg, null, 2))
   expect(t).toContain('Edit the file — changes apply on your next prompt.')
@@ -269,7 +269,7 @@ test('storage failure becomes a one-line reply, never a throw', async ($, on) =>
   broken.read = true
   for (const args of ['today', 'history', 'done', 'water', 'pause']) {
     const t = await run($, clock, args)
-    expect(t).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+    expect(t).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.git-swole \(.*EIO disk on fire.*\)$/)
   }
 })
 
@@ -277,7 +277,7 @@ test('config shows the path and config even when state.json is broken', async ($
   const { clock, cfg } = await setup($, on, { config: { snoozeMinutes: 7 } })
   broken.path = /state\.json$/
   const t = await run($, clock, 'config')
-  expect(t).toContain(`${HOME}/.claude-workout/config.json`)
+  expect(t).toContain(`${HOME}/.git-swole/config.json`)
   expect(t).toContain(JSON.stringify(cfg, null, 2))
 })
 
@@ -286,6 +286,6 @@ test('history works with a broken state.json, and a broken history file is an er
   broken.path = /state\.json$/
   expect((await run($, clock, 'history 3')).split('\n')[1]).toBe(`${dayAgo(1)} 1/8 💧0 ✗`)
   broken.path = /history-.*\.jsonl$/
-  expect(await run($, clock, 'history')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
-  expect(await run($, clock, 'today')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+  expect(await run($, clock, 'history')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.git-swole \(.*EIO disk on fire.*\)$/)
+  expect(await run($, clock, 'today')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.git-swole \(.*EIO disk on fire.*\)$/)
 })

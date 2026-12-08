@@ -67,7 +67,7 @@ export async function getStorage($: Dollar): Promise<Storage> {
   return storage
 }
 
-export const CONFIG_NOTICE = 'config.json has a problem, bro — using default gains until it\'s fixed (~/.claude-workout/config.json)'
+export const CONFIG_NOTICE = 'config.json has a problem, bro — using default gains until it\'s fixed (~/.git-swole/config.json)'
 
 /** Loads fresh config/plan and builds a Ctx at `now`. */
 async function ctxAt(st: Storage, now: number): Promise<{ ctx: Ctx; notice: string | null }> {
@@ -124,7 +124,7 @@ export async function refresh($: Dollar): Promise<void> {
 }
 
 export const failure = (err: unknown): string =>
-  `git-swole dropped the bar: couldn't read ~/.claude-workout (${err instanceof Error ? err.message : String(err)})`
+  `git-swole dropped the bar: couldn't read ~/.git-swole (${err instanceof Error ? err.message : String(err)})`
 
 /** Puts an error notice into the snapshot (a fallback one when nothing was ever loaded). Never throws. */
 export async function reportError($: Dollar, err: unknown): Promise<void> {

@@ -22,7 +22,7 @@ export type Storage = {
 }
 
 const MAX_ATTEMPTS = 5
-const PLAN_NOTICE = 'plan.json is invalid, bro — using the premade plan (fix ~/.claude-workout/plan.json)'
+const PLAN_NOTICE = 'plan.json is invalid, bro — using the premade plan (fix ~/.git-swole/plan.json)'
 const CUSTOM_LIMITS_NOTICE = "Your custom plan doesn't fit your limits, bro — run /swole setup"
 
 const sameIds = (a: Plan, b: Plan): boolean => {
@@ -52,7 +52,7 @@ const monthOf = (day: string) => day.slice(0, 7)
 const historyName = (month: string) => `history-${month}.jsonl`
 
 export function createStorage(fs: FsLike, home: string, clock: { now(): number }): Storage {
-  const dir = `${home}/.claude-workout`
+  const dir = `${home}/.git-swole`
   const path = (name: string) => `${dir}/${name}`
 
   // Lenient read for loads: any failure falls back to defaults.

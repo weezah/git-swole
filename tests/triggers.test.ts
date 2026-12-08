@@ -59,7 +59,7 @@ async function setup(
   on('ui.panes', () => ({ value: [{ id: 'workout', title: 'git-swole', isShown: placed, isFocused: false, isPlaced: placed }] }))
   const cfg = { ...cfg0, ...o.config }
   const fs = memoryFs()
-  fs.files.set(`${HOME}/.claude-workout/config.json`, JSON.stringify(cfg))
+  fs.files.set(`${HOME}/.git-swole/config.json`, JSON.stringify(cfg))
   const storage = createStorage(fs, HOME, { now: () => NOW })
   // quiet by default: nothing due on the first prompt
   const base = { ...emptyState(TODAY), lastResolvedAt: NOW - 1000, water: { count: 0, lastAt: NOW - 1000, remindedAt: null } }

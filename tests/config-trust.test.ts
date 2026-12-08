@@ -7,7 +7,7 @@ import { buildSnapshot, CONFIG_NOTICE } from '../src/app/session'
 import type { Config } from '../src/core/types'
 
 const HOME = '/home/u'
-const D = `${HOME}/.claude-workout`
+const D = `${HOME}/.git-swole`
 const NOW = new Date(2026, 11, 8, 12, 0).getTime()
 const adv: Config = { ...defaultConfig(), goal: 'build-muscle', level: 'advanced' }
 

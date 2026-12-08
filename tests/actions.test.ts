@@ -258,7 +258,7 @@ test('history read failure on rollover does not consume the progression window',
 test('old state files without summaryDueFor parse as null', async () => {
   const { fs, a } = setup()
   const { summaryDueFor: _drop, ...old } = { ...emptyState(today) }
-  fs.files.set('/home/u/.claude-workout/state.json', JSON.stringify(old))
+  fs.files.set('/home/u/.git-swole/state.json', JSON.stringify(old))
   expect((await a.storage.loadState(cfg)).summaryDueFor).toBe(null)
 })
 

@@ -40,7 +40,7 @@ export function summaryMarkdown(
   for (const r of summary.byExercise) {
     lines.push(`- ${nameOf(r.exerciseId)}: ${r.amount}${r.unit === 'seconds' ? ' s' : ''} (${r.sets} sets)`)
   }
-  lines.push('', `💧 Hydration: ${summary.water}. Hydrate or diedrate.`, '', `Skipped ${summary.skipped} · snoozed ${summary.snoozed} (we don't talk about it)`, '')
+  lines.push('', `💧 Hydration: ${summary.water}. Hydrate or diedrate.`, '', `Skipped ${summary.skipped} · snoozed ${summary.snoozed} (sets skipped are gains forfeited)`, '')
   if (week !== '') lines.push(week, '')
   lines.push(streakLine(streak))
   if (progressionChanges.length > 0) {

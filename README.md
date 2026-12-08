@@ -34,7 +34,7 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 
 ## Commands
 
-Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. We don't talk about this.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `💪 12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
+Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Skipping is a choice, bro. A weak one.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `💪 12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
 
 `/swole <subcommand>` (no subcommand = `today`):
 

@@ -6,27 +6,43 @@ Everything stays on your computer, in `~/.git-swole`.
 
 ## Setup
 
-1. Get the code: clone or copy this folder somewhere, e.g. `~/git-swole`.
-2. Start Claude Code with the mod:
+### Install
 
-   ```
-   claude --plugin-dir ~/git-swole
-   ```
+In a Claude Code terminal session:
 
-   Do this in every terminal tab you want it in. All tabs share the same workout, so you never get double sets.
+```
+/plugin install git-swole --marketplace weezah/git-swole
+```
 
-3. The git-swole pane opens next to the chat. Pick:
-   - your **goal**: build muscle, general fitness or move more
-   - your **level**: beginner, intermediate or advanced
-   - your **limits**: no floor work, no equipment, no jumping
-   - a **plan**: the premade one for your goal, or "design your own" (Claude drafts one, you review it)
-   - your **pacing**: every 40 minutes by default
+Answer `y` to add the marketplace, then press Enter for the user scope. From a shell instead:
+
+```
+claude plugin install git-swole --marketplace weezah/git-swole
+```
+
+In the Claude desktop app (Code tab): click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `weezah/git-swole`, then **Add plugin**.
+
+Installed at the user scope, it runs in every Claude Code session on your computer, terminal and desktop app alike. They all share the same workout, so you never get double sets.
+
+### First run
+
+The git-swole pane opens next to the chat. Pick:
+- your **goal**: build muscle, general fitness or move more
+- your **level**: beginner, intermediate or advanced
+- your **limits**: no floor work, no equipment, no jumping
+- a **plan**: the premade one for your goal, or "design your own" (Claude drafts one, you review it)
+- your **pacing**: every 40 minutes by default
 
 That's it. Keep working with Claude and a set shows up when it's due.
 
-### Load it every time (optional)
+### Run from a local copy (for hacking on it)
 
-To skip the `--plugin-dir` flag, add the folder to `~/.claude/settings.json`:
+```
+git clone https://github.com/weezah/git-swole.git ~/git-swole
+claude --plugin-dir ~/git-swole
+```
+
+Or load it in every session, desktop app included, by adding it to `~/.claude/settings.json`:
 
 ```json
 {

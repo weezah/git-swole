@@ -1,0 +1,13 @@
+{
+  "name": "git-swole",
+  "description": "git-swole: balanced exercise and water breaks while you work with Claude",
+  "owner": {
+    "name": "weezah"
+  },
+  "plugins": [
+    {
+      "name": "git-swole",
+      "source": "./"
+    }
+  ]
+}

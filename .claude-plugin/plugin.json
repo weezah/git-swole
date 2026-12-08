@@ -2,5 +2,8 @@
   "name": "git-swole",
   "version": "0.1.0",
   "description": "Balanced exercise and water breaks while you work with Claude",
+  "author": {
+    "name": "weezah"
+  },
   "types": "./types/index.d.ts"
 }

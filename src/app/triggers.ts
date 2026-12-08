@@ -1,7 +1,7 @@
 import type { Pending } from '../core/types'
 import { markWaterReminded, onPrompt, trySurface } from './actions'
 import type { Ctx } from './actions'
-import { makeCtx, reportError, safeRefresh, setView } from './session'
+import { makeCtx, noteSetToast, reportError, safeRefresh, setView } from './session'
 
 // `$` is only passed to function declarations (see the Task 8 notes); its shape comes from session.ts's usage.
 type Dollar = Parameters<typeof makeCtx>[0] & {
@@ -23,6 +23,7 @@ async function toastSet($: Dollar, ctx: Ctx, p: Pending): Promise<void> {
   const name = ctx.plan.exercises.find((x) => x.id === p.exerciseId)?.name ?? p.exerciseId
   const amount = `${p.amount}${p.unit === 'seconds' ? ' s' : ''}`
   $.ui.toast(`💪 ${amount} ${name} — open the Workout pane (ctrl+x tab) or /workout done`, { place: 'bar', key: 'workout-set' })
+  noteSetToast(p)
 }
 
 /** Cancels the long-task timer (turn.complete, or a new turn replacing it). */

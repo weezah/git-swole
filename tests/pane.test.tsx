@@ -10,7 +10,8 @@ import { dayKey } from '../src/core/day'
 import type { Pending, State } from '../src/core/types'
 
 const HOME = '/home/u'
-const NOW = new Date(2026, 11, 8, 12, 0).getTime()
+const NOW0 = new Date(2026, 11, 8, 12, 0).getTime()
+const NOW = NOW0
 const cfg = defaultConfig()
 const plan = premadePlan(cfg.goal, cfg.level, cfg.limits)
 
@@ -46,7 +47,7 @@ function bindFs(on: any, fs: MemoryFs) {
     e.ifVersion === undefined ? fs.write(e.path, e.text) : fs.write(e.path, e.text, { ifVersion: e.ifVersion })))
 }
 
-async function setup($: any, on: any, patch: (s: State, now: number) => Partial<State>, files: Record<string, string> = {}) {
+async function setup($: any, on: any, patch: (s: State, now: number) => Partial<State>, files: Record<string, string> = {}, NOW = NOW0) {
   broken.read = false
   broken.stat = false
   const clock = mock.clock(on, { now: NOW })
@@ -160,5 +161,27 @@ test('the poll survives a throwing stateVersion and refreshes on the next tick',
   await clock.advance(3000)
   expect(await ui.find({ type: 'Text', text: /Sets 2 \/ 8/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /couldn't read/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('an expired snooze reappears on the mounted pane with no state.json write', async ($, on) => {
+  const { clock } = await setup($, on, (_, now) => ({ pending: pend(now, { snoozedUntil: now + 5 * 60_000 }) }))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /next in 5 min/ })).toBeTruthy()
+  await clock.advance(2 * 60_000)
+  expect(await ui.find({ type: 'Text', text: /next in 3 min/ })).toBeTruthy()
+  await clock.advance(4 * 60_000)
+  expect(await ui.find({ type: 'Button', key: 'done' })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('an idle pane rolls to the new day after the day start (04:00)', async ($, on) => {
+  const start = new Date(2026, 11, 9, 3, 58).getTime() // still workout day 12-08
+  const { clock, storage } = await setup($, on, () => ({ resolvedToday: 3 }), {}, start)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Sets 3 \/ 8/ })).toBeTruthy()
+  await clock.advance(3 * 60_000)
+  expect(await ui.find({ type: 'Text', text: /Sets 0 \/ 8/ })).toBeTruthy()
+  expect((await storage.loadState(cfg)).day).toBe('2026-12-09')
   await ui.unmount()
 })

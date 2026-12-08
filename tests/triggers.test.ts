@@ -53,8 +53,8 @@ async function setup(
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
   on('turn.complete', () => ({ text: '' }))
-  const toasts: { text: string; key?: string }[] = []
-  on('ui.toast', (_: unknown, e: any) => { toasts.push({ text: e.text, key: e.key }); return { value: undefined } })
+  const toasts: { text: string; key?: string; isRemoval?: true }[] = []
+  on('ui.toast', (_: unknown, e: any) => { toasts.push({ text: e.text, key: e.key, ...(e.isRemoval ? { isRemoval: true as const } : {}) }); return { value: undefined } })
   const placed = o.placed ?? true
   on('ui.panes', () => ({ value: [{ id: 'workout', title: 'Workout', isShown: placed, isFocused: false, isPlaced: placed }] }))
   const cfg = { ...cfg0, ...o.config }
@@ -265,4 +265,17 @@ test('the daily summary shows the week strip and the progression change made at 
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Markdown', text: /Week: (\S [✓✗–]  ){6}\S [✓✗–]/ })).toBeTruthy()
   expect(await ui.find({ type: 'Markdown', text: new RegExp(`Next: ${ex.name} 10 → 11`) })).toBeTruthy()
+})
+
+test('the set toast is removed once the set is resolved (or replaced)', async ($, on) => {
+  const { clock, toasts, storage, cfg } = await setup($, on, { patch: () => DUE, placed: false })
+  await submit($, clock)
+  expect(toasts.filter((x) => x.key === 'workout-set' && !x.isRemoval).length).toBe(1)
+  expect(toasts.filter((x) => x.isRemoval).length).toBe(0)
+  // resolved from another tab: the poll notices and removes it
+  await storage.mutateState(cfg, (s) => ({ state: { ...s, pending: null }, result: null }))
+  await clock.advance(3000)
+  expect(toasts.filter((x) => x.key === 'workout-set' && x.isRemoval).length).toBe(1)
+  await clock.advance(3000)
+  expect(toasts.filter((x) => x.key === 'workout-set' && x.isRemoval).length).toBe(1) // once
 })

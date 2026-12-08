@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Config, Plan, State } from '../core/types'
+import type { Config, Pending, Plan, State } from '../core/types'
 import { createStorage } from '../io/storage'
 import type { Storage } from '../io/storage'
 import type { FsLike } from '../io/fs-like'
@@ -39,6 +39,7 @@ export type Dollar = Parameters<typeof read>[0] & {
   clock: { now(): Promise<number>; every(ms: number, fn: () => void): { cancel(): void } }
   env: { get(name: 'HOME'): Promise<string | undefined> }
   fs: FsLike
+  ui: { toast(text: string | undefined, options?: { key?: string; place?: 'bar' }): void }
 }
 
 let lastNow = 0
@@ -93,6 +94,23 @@ export async function buildSnapshot(st: Storage, now: number, view: Snapshot['vi
   return { state, plan, config, streak: run, notice, view, summaryDay }
 }
 
+// The set the bar toast (key 'workout-set') was shown for in this tab, if it is still up.
+const SET_TOAST = 'workout-set'
+let toastedSet: string | null = null
+const setId = (p: Pending): string => `${p.exerciseId}@${p.shownAt}`
+
+/** Records that the set toast now shows `p`, so refresh can take it down once `p` is gone. */
+export function noteSetToast(p: Pending): void {
+  toastedSet = setId(p)
+}
+
+/** Removes the set toast when the set it showed is no longer pending. Never throws. */
+function clearStaleSetToast($: Dollar, pending: Pending | null): void {
+  if (toastedSet === null || (pending !== null && setId(pending) === toastedSet)) return
+  toastedSet = null
+  try { $.ui.toast(undefined, { place: 'bar', key: SET_TOAST }) } catch { /* nothing to clear */ }
+}
+
 /** Reloads everything from storage into the snapshot atom. */
 export async function refresh($: Dollar): Promise<void> {
   const st = await getStorage($)
@@ -100,6 +118,7 @@ export async function refresh($: Dollar): Promise<void> {
   const snap = await buildSnapshot(st, now)
   // view/summaryDay come from the atom as it is when we write, so a concurrent setView is not reverted.
   await update($, snapshot, (cur) => ({ ...snap, view: cur?.view ?? 'today', summaryDay: cur?.summaryDay ?? null }))
+  clearStaleSetToast($, snap.state.pending)
 }
 
 export const failure = (err: unknown): string =>
@@ -134,14 +153,21 @@ export async function safeRefresh($: Dollar): Promise<boolean> {
 }
 
 let seen: number | null = null
+let seenMinute: number | null = null
 let pollFailed = false
+const minuteOf = (now: number): number => Math.floor(now / 60_000)
 
-/** Starts the 3 s cross-tab poll once per session; a changed state.json version triggers refresh. */
+/**
+ * Starts the 3 s cross-tab poll once per session. A changed state.json version triggers a
+ * refresh, and so does a new minute: "next in N min", an expired snooze and the 04:00 day
+ * rollover all change with time alone (refresh rolls the day under CAS).
+ */
 export async function startPolling($: Dollar): Promise<void> {
   if (timer !== null) return
   try {
     const st = await getStorage($)
     seen = await st.stateVersion()
+    seenMinute = minuteOf(await nowOf($))
   } catch (err) {
     pollFailed = true
     await reportError($, err)
@@ -151,8 +177,9 @@ export async function startPolling($: Dollar): Promise<void> {
       try {
         const st = await getStorage($)
         const v = await st.stateVersion()
-        if (v !== seen || pollFailed) {
-          if (await safeRefresh($)) { seen = v; pollFailed = false }
+        const minute = minuteOf(await nowOf($))
+        if (v !== seen || minute !== seenMinute || pollFailed) {
+          if (await safeRefresh($)) { seen = v; seenMinute = minute; pollFailed = false }
           else pollFailed = true
         }
       } catch (err) {

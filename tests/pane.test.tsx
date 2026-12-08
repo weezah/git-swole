@@ -30,19 +30,25 @@ const PANE = {
 
 // A hook that throws is "skipped" (the plugin sees "no implementation"); a missing file is
 // answered as a refusal whose reason keeps the ENOENT text storage.ts looks for.
+const broken = { read: false, stat: false }
 function bindFs(on: any, fs: MemoryFs) {
-  const answer = (fn: (e: any) => Promise<unknown>) => async (_: unknown, e: any) => {
-    try { return { value: await fn(e) } } catch (err) { return { deny: (err as Error).message } }
+  const answer = (fn: (e: any) => Promise<unknown>, op?: 'read' | 'stat') => async (_: unknown, e: any) => {
+    try {
+      if (op !== undefined && broken[op]) throw new Error(`EIO disk on fire (${op})`)
+      return { value: await fn(e) }
+    } catch (err) { return { deny: (err as Error).message } }
   }
-  on('fs.read', answer((e) => fs.read(e.path)))
+  on('fs.read', answer((e) => fs.read(e.path), 'read'))
   on('fs.exists', answer((e) => fs.exists(e.path)))
   on('fs.list', answer((e) => fs.list(e.path)))
-  on('fs.stat', answer((e) => fs.stat(e.path)))
+  on('fs.stat', answer((e) => fs.stat(e.path), 'stat'))
   on('fs.write', answer((e) =>
     e.ifVersion === undefined ? fs.write(e.path, e.text) : fs.write(e.path, e.text, { ifVersion: e.ifVersion })))
 }
 
 async function setup($: any, on: any, patch: (s: State, now: number) => Partial<State>, files: Record<string, string> = {}) {
+  broken.read = false
+  broken.stat = false
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
   on('command.register', () => ({ value: { command: 'workout' } }))
@@ -122,14 +128,37 @@ test('nextText: paused, goal reached, prompts and long-task modes', () => {
   expect(nextText(mk({ ...st, lastResolvedAt: NOW - 10 * 60_000 }), NOW)).toBe('next in 30 min')
 })
 
-test('a state.json version change redraws the pane (cross-tab poll)', async ($, on) => {
+test('a state.json version change redraws the same mounted pane (cross-tab poll)', async ($, on) => {
   const { storage, clock } = await setup($, on, () => ({}))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /Sets 0 \/ 8/ })).toBeTruthy()
   await storage.mutateState(cfg, (s) => ({ state: { ...s, resolvedToday: 3 }, result: null }))
   await clock.advance(3000)
+  // same mount, no remount: the atom write must have repainted it
+  expect(await ui.find({ type: 'Text', text: /Sets 3 \/ 8/ })).toBeTruthy()
   await ui.unmount()
-  const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await again.find({ type: 'Text', text: /Sets 3 \/ 8/ })).toBeTruthy()
-  await again.unmount()
+})
+
+test('a storage error during a press shows a notice and does not throw', async ($, on) => {
+  await setup($, on, (_, now) => ({ pending: pend(now) }))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  broken.read = true
+  await ui.press({ key: 'done' })
+  expect(await ui.find({ type: 'Text', text: /Workout: couldn't read ~\/\.claude-workout \(.*EIO/ })).toBeTruthy()
+  broken.read = false
+  await ui.unmount()
+})
+
+test('the poll survives a throwing stateVersion and refreshes on the next tick', async ($, on) => {
+  const { storage, clock } = await setup($, on, () => ({}))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  broken.stat = true
+  await clock.advance(3000)
+  expect(await ui.find({ type: 'Text', text: /couldn't read .*EIO/ })).toBeTruthy()
+  broken.stat = false
+  await storage.mutateState(cfg, (s) => ({ state: { ...s, resolvedToday: 2 }, result: null }))
+  await clock.advance(3000)
+  expect(await ui.find({ type: 'Text', text: /Sets 2 \/ 8/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /couldn't read/ })).toBeFalsy()
+  await ui.unmount()
 })

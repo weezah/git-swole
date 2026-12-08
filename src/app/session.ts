@@ -3,7 +3,10 @@ import type { Config, Plan, State } from '../core/types'
 import { createStorage } from '../io/storage'
 import type { Storage } from '../io/storage'
 import type { FsLike } from '../io/fs-like'
+import type { WorkoutSnapshot } from 'claude-code'
 import { dayKey } from '../core/day'
+import { defaultConfig, emptyState } from '../core/validate'
+import { premadePlan } from '../core/plans'
 import { capFor } from '../core/pacing'
 import { streak } from '../core/stats'
 import { rollover } from './actions'
@@ -96,25 +99,88 @@ export async function refresh($: Dollar): Promise<void> {
   await update($, snapshot, () => snap)
 }
 
+const failure = (err: unknown): string =>
+  `Workout: couldn't read ~/.claude-workout (${err instanceof Error ? err.message : String(err)})`
+
+/** Puts an error notice into the snapshot (a fallback one when nothing was ever loaded). Never throws. */
+async function reportError($: Dollar, err: unknown): Promise<void> {
+  try {
+    const notice = failure(err)
+    const now = await nowOf($)
+    await update($, snapshot, (prev) => {
+      if (prev !== null) return { ...prev, notice }
+      const config = defaultConfig()
+      return {
+        state: emptyState(dayKey(now, config.dayStartsAtHour)),
+        plan: premadePlan(config.goal, config.level, config.limits),
+        config, streak: 0, notice, view: 'today' as const,
+      }
+    })
+  } catch { /* nothing left to report to */ }
+}
+
+/** refresh() that reports instead of throwing. Returns whether it succeeded. */
+export async function safeRefresh($: Dollar): Promise<boolean> {
+  try {
+    await refresh($)
+    return true
+  } catch (err) {
+    await reportError($, err)
+    return false
+  }
+}
+
+let seen: number | null = null
+let pollFailed = false
+
 /** Starts the 3 s cross-tab poll once per session; a changed state.json version triggers refresh. */
 export async function startPolling($: Dollar): Promise<void> {
   if (timer !== null) return
-  const st = await getStorage($)
-  let seen = await st.stateVersion()
+  try {
+    const st = await getStorage($)
+    seen = await st.stateVersion()
+  } catch (err) {
+    pollFailed = true
+    await reportError($, err)
+  }
   timer = $.clock.every(3000, () => {
     void (async () => {
-      const v = await st.stateVersion()
-      if (v !== seen) {
-        seen = v
-        await refresh($)
+      try {
+        const st = await getStorage($)
+        const v = await st.stateVersion()
+        if (v !== seen || pollFailed) {
+          if (await safeRefresh($)) { seen = v; pollFailed = false }
+          else pollFailed = true
+        }
+      } catch (err) {
+        pollFailed = true
+        await reportError($, err)
       }
     })()
   })
 }
 
-/** Runs an action with a fresh Ctx, then refreshes. */
+/** Runs an action with a fresh Ctx, then refreshes. Never throws; errors become the snapshot's notice. */
 export async function act($: Dollar, fn: (ctx: Ctx) => Promise<unknown>): Promise<void> {
-  const { ctx } = await makeCtx($)
-  await fn(ctx)
-  await refresh($)
+  try {
+    const { ctx } = await makeCtx($)
+    await fn(ctx)
+  } catch (err) {
+    await reportError($, err)
+    return
+  }
+  if (await safeRefresh($)) {
+    // Our own write is already drawn: don't let the poll refresh a second time.
+    try { seen = await (await getStorage($)).stateVersion() } catch { /* poll will retry */ }
+  }
 }
+
+/** The session.start work, kept off the hook's critical path. Never throws. */
+export async function startSession($: Dollar): Promise<void> {
+  await safeRefresh($)
+  await startPolling($)
+}
+
+// Compile-time guard: the atom's value type (src) and the contract's (types/index.d.ts) must be identical.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+export const snapshotTypesMatch: Equal<Snapshot | null, WorkoutSnapshot> = true

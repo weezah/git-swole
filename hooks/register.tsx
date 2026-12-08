@@ -1,14 +1,13 @@
 import type { Register } from 'claude-code'
-import { refresh, startPolling } from '../src/app/session'
+import { startSession } from '../src/app/session'
 import { Pane } from '../src/ui/pane'
 
 const PANE = 'workout'
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await refresh($)
-    void $.ui.open({ id: PANE, title: 'Workout' })
-    await startPolling($)
+    void $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
+    void startSession($) // not awaited: the history scan must not delay next(e)
     return next(e)
   })
 

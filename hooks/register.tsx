@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { COMMAND, runCommand } from '../src/app/commands'
 import { startSession } from '../src/app/session'
+import { onboardIfFirstRun } from '../src/app/onboarding'
 import { cancelLongTask, handlePrompt } from '../src/app/triggers'
 import { Pane } from '../src/ui/pane'
 
@@ -10,7 +11,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     void $.command.register(COMMAND).catch(() => undefined)
     void $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
-    void startSession($) // not awaited: the history scan must not delay next(e)
+    // not awaited: the history scan must not delay next(e). First run then opens onboarding.
+    void startSession($).then(() => onboardIfFirstRun($))
     return next(e)
   })
 

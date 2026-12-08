@@ -5,6 +5,12 @@ import { dayStart } from '../core/day'
 import { capFor, isWaterDue } from '../core/pacing'
 import { GROUPS } from '../core/types'
 import { ActionButtons } from './action-buttons'
+import {
+  FELL_BACK, accept, adjust, continueOnboarding, design, editForm, formFrom, keepPlan, readOnboarding,
+  removeExercise, setLimit, setNotes, setPacingMode, setPacingText, usePremade,
+} from '../app/onboarding'
+import type { Form } from '../app/onboarding'
+import type { Limit } from '../core/types'
 
 const MIN = 60_000
 const mins = (ms: number) => Math.max(1, Math.ceil(ms / MIN))
@@ -30,7 +36,7 @@ export function nextText(snap: Snapshot, now: number): string {
 }
 
 export async function Pane($: any, e: any) {
-  const { Box, Text, Button, Progress, Markdown } = $.ui.resolve(e)
+  const { Box, Text, Button, Progress, Markdown, Select, Input } = $.ui.resolve(e)
   const snap: Snapshot | null = await readSnapshot($)
   if (snap === null) return <Text dimColor>Loading…</Text>
   if (snap.view === 'summary') {
@@ -43,7 +49,13 @@ export async function Pane($: any, e: any) {
       </Box>
     )
   }
-  if (snap.view !== 'today') return <Text dimColor>{snap.view} view is coming soon.</Text>
+  if (snap.view === 'onboarding' || snap.view === 'review') {
+    const form = (await readOnboarding($)) ?? formFrom(snap)
+    const ui = { Box, Text, Button, Progress, Select, Input }
+    if (form.working) return workingView(ui)
+    if (snap.view === 'review' && form.draft !== null) return reviewView($, ui, form)
+    return onboardingView($, ui, form, snap.plan.source === 'custom')
+  }
 
   const now = await nowOf($)
   const { state, plan, config } = snap
@@ -95,6 +107,134 @@ export async function Pane($: any, e: any) {
         />
       </Box>
       {snap.notice !== null && <Text dimColor>{snap.notice}</Text>}
+    </Box>
+  )
+}
+
+// ---------- onboarding and review ----------
+
+const GOAL_OPTIONS = [
+  { value: 'build-muscle', label: 'Build muscle' },
+  { value: 'general-fitness', label: 'General fitness' },
+  { value: 'move-more', label: 'Move more' },
+]
+const LEVEL_OPTIONS = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+]
+const PACING_OPTIONS = [
+  { value: 'time', label: 'Every X minutes' },
+  { value: 'prompts', label: 'Every N prompts' },
+  { value: 'long-task', label: 'During long tasks' },
+]
+const PACING_LABEL = { time: 'Minutes', prompts: 'Prompts', 'long-task': 'Seconds of work' } as const
+const LIMITS: { limit: Limit; label: string }[] = [
+  { limit: 'no-floor', label: 'No floor work' },
+  { limit: 'no-equipment', label: 'No equipment' },
+  { limit: 'no-jumping', label: 'No jumping' },
+]
+
+type Ui = { Box: any; Text: any; Button: any; Progress: any; Select: any; Input: any }
+
+function workingView(ui: Ui) {
+  const { Box, Text, Progress } = ui
+  return (
+    <Box flexDirection="column">
+      <Text>Working…</Text>
+      <Progress label="Designing your plan" />
+    </Box>
+  )
+}
+
+function errorsView(ui: Ui, errors: string[]) {
+  const { Box, Text } = ui
+  if (errors.length === 0) return null
+  return (
+    <Box flexDirection="column">
+      {errors.slice(0, 10).map((err) => <Text color="red">{err}</Text>)}
+      {errors.length > 10 && <Text color="red">and {errors.length - 10} more</Text>}
+    </Box>
+  )
+}
+
+function notesInput($: any, ui: Ui, form: Form) {
+  return (
+    <ui.Input key="notes" label="Notes " placeholder="e.g. bad knees" value={form.notes}
+      onInput={(v: string) => setNotes($, v)} onSubmit={(v: string) => setNotes($, v)} />
+  )
+}
+
+function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
+  const { Box, Text, Button, Select, Input } = ui
+  if (form.confirmGoal) {
+    return (
+      <Box flexDirection="column">
+        <Text>Your goal changed. Keep your custom plan or switch to the premade plan for the new goal?</Text>
+        <Box>
+          <Button key="keep-plan" label="Keep my plan" onPress={() => keepPlan($)} />
+          <Button key="switch-premade" label="Switch to premade" onPress={() => usePremade($)} />
+        </Box>
+      </Box>
+    )
+  }
+  const planOptions = [
+    ...(hasCustom ? [{ value: 'keep', label: 'Keep my current plan' }] : []),
+    { value: 'premade', label: 'Use the premade plan for this goal' },
+    { value: 'custom', label: 'Design your own with Claude' },
+  ]
+  return (
+    <Box flexDirection="column">
+      <Text bold>Set up workout breaks</Text>
+      <Select key="goal" label="Goal " options={GOAL_OPTIONS} value={form.goal}
+        onSelect={(v: string) => editForm($, () => ({ goal: v as Form['goal'] }))} />
+      <Select key="level" label="Level " options={LEVEL_OPTIONS} value={form.level}
+        onSelect={(v: string) => editForm($, () => ({ level: v as Form['level'] }))} />
+      <Text>Limits</Text>
+      <Box>
+        {LIMITS.map(({ limit, label }) => {
+          const on = form.limits.includes(limit)
+          return <Button key={`limit-${limit}`} label={`${on ? '☑' : '☐'} ${label}`}
+            variant={on ? 'primary' : undefined} onPress={() => setLimit($, limit)} />
+        })}
+      </Box>
+      {notesInput($, ui, form)}
+      <Select key="pacing-mode" label="Pacing " options={PACING_OPTIONS} value={form.pacingMode}
+        onSelect={(v: string) => setPacingMode($, v as Form['pacingMode'])} />
+      <Input key="pacing-value" label={`${PACING_LABEL[form.pacingMode]} `} value={form.pacingText}
+        onInput={(v: string) => setPacingText($, v)} onSubmit={(v: string) => setPacingText($, v)} />
+      {form.pacingHint !== null && <Text dimColor>{form.pacingHint}</Text>}
+      <Select key="plan" label="Plan " options={planOptions} value={form.planChoice}
+        onSelect={(v: string) => editForm($, () => ({ planChoice: v as Form['planChoice'] }))} />
+      <Button key="continue" label="Continue" variant="primary" onPress={() => continueOnboarding($)} />
+      {errorsView(ui, form.errors)}
+    </Box>
+  )
+}
+
+function reviewView($: any, ui: Ui, form: Form) {
+  const { Box, Text, Button } = ui
+  const draft = form.draft
+  if (draft === null) return <Text dimColor>No plan to review</Text>
+  return (
+    <Box flexDirection="column">
+      <Text bold>Your plan</Text>
+      {form.fellBack && <Text>{FELL_BACK}</Text>}
+      {draft.exercises.map((x) => (
+        <Box key={`row-${x.id}`}>
+          <Text>{`${x.name} — ${x.base[form.level]}${x.unit === 'seconds' ? ' s' : ''}`}</Text>
+          <Button key={`minus-${x.id}`} label="−" onPress={() => adjust($, x.id, -1)} />
+          <Button key={`plus-${x.id}`} label="+" onPress={() => adjust($, x.id, 1)} />
+          <Button key={`remove-${x.id}`} label="remove" onPress={() => removeExercise($, x.id)} />
+        </Box>
+      ))}
+      {notesInput($, ui, form)}
+      <Box>
+        <Button key="accept" label="Accept" variant="primary" onPress={() => accept($)} />
+        <Button key="regenerate" label="Regenerate" onPress={() => design($)} />
+        <Button key="premade" label="Use premade instead" onPress={() => usePremade($)} />
+      </Box>
+      {errorsView(ui, form.errors)}
     </Box>
   )
 }

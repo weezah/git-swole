@@ -76,7 +76,25 @@ declare module 'claude-code' {
     summaryDay: string | null
   } | null
 
+  // Onboarding form, draft plan and flags: session-only, never written to disk.
+  type WorkoutOnboarding = {
+    goal: WorkoutGoal
+    level: WorkoutLevel
+    limits: ('no-floor' | 'no-equipment' | 'no-jumping')[]
+    notes: string
+    pacingMode: 'prompts' | 'time' | 'long-task'
+    pacingValue: number
+    pacingText: string
+    pacingHint: string | null
+    planChoice: 'premade' | 'custom' | 'keep'
+    working: boolean
+    draft: WorkoutPlan | null
+    fellBack: boolean
+    errors: string[]
+    confirmGoal: boolean
+  } | null
+
   interface PluginState {
-    'workout-breaks': { snapshot: Shaped<WorkoutSnapshot> }
+    'workout-breaks': { snapshot: Shaped<WorkoutSnapshot>; onboarding: Shaped<WorkoutOnboarding> }
   }
 }

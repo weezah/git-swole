@@ -10,7 +10,7 @@ const LIMIT_LIST: readonly Limit[] = ['no-floor', 'no-equipment', 'no-jumping']
 const TAG_LIST: readonly Tag[] = ['floor', 'equipment', 'jumping', 'standing', 'desk-friendly']
 const UNIT_LIST: readonly Unit[] = ['reps', 'seconds']
 
-const REPS_MIN = 1, REPS_MAX = 50, SECS_MIN = 5, SECS_MAX = 120
+export const REPS_MIN = 1, REPS_MAX = 50, SECS_MIN = 5, SECS_MAX = 120
 
 type Rec = Record<string, unknown>
 
@@ -145,11 +145,17 @@ export function defaultConfig(): Config {
   }
 }
 
+/** Accepted range of each pacing mode's number (everyN / minutes / seconds). */
+export const PACING_RANGES: Record<Pacing['mode'], readonly [number, number]> = {
+  prompts: [1, 100], time: [5, 480], 'long-task': [10, 3600],
+}
+
 function validPacing(v: unknown): Pacing | null {
   if (!isRec(v)) return null
-  if (v.mode === 'prompts' && intIn(v.everyN, 1, 100)) return { mode: 'prompts', everyN: v.everyN }
-  if (v.mode === 'time' && intIn(v.minutes, 5, 480)) return { mode: 'time', minutes: v.minutes }
-  if (v.mode === 'long-task' && intIn(v.seconds, 10, 3600)) return { mode: 'long-task', seconds: v.seconds }
+  const r = PACING_RANGES
+  if (v.mode === 'prompts' && intIn(v.everyN, ...r.prompts)) return { mode: 'prompts', everyN: v.everyN }
+  if (v.mode === 'time' && intIn(v.minutes, ...r.time)) return { mode: 'time', minutes: v.minutes }
+  if (v.mode === 'long-task' && intIn(v.seconds, ...r['long-task'])) return { mode: 'long-task', seconds: v.seconds }
   return null
 }
 

@@ -4,7 +4,8 @@ import { daySummary } from '../core/stats'
 import { historyMarkdown, summaryMarkdown } from '../ui/text'
 import { done, drinkWater, pause, resume, rollover, skip, snooze } from './actions'
 import type { Ctx } from './actions'
-import { buildSnapshot, failure, getStorage, makeCtx, nowOf, safeRefresh, setView } from './session'
+import { buildSnapshot, failure, getStorage, makeCtx, nowOf, safeRefresh } from './session'
+import { startOnboarding } from './onboarding'
 import type { Dollar } from './session'
 
 export const SUBCOMMANDS = ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze'] as const
@@ -46,7 +47,7 @@ export async function runCommand($: Dollar, rawArgs: string): Promise<CommandRes
       case 'pause': await actAndRefresh($, pause); return { text: 'Paused for the rest of today' }
       case 'resume': await actAndRefresh($, resume); return { text: 'Resumed' }
       case 'setup':
-        await setView($, 'onboarding')
+        await startOnboarding($)
         return { text: 'Opening setup in the Workout pane', openPane: true }
       case 'config': return { text: await configText($) }
       default: return { text: USAGE }

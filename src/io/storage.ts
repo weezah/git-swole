@@ -1,0 +1,153 @@
+import type { Config, HistoryEvent, Plan, State } from '../core/types'
+import type { FsLike } from './fs-like'
+import { dayKey } from '../core/day'
+import { premadePlan } from '../core/plans'
+import { emptyState, parseState, validateConfig, validatePlan, defaultConfig } from '../core/validate'
+
+export type Storage = {
+  dir: string
+  loadConfig(): Promise<Config>
+  saveConfig(c: Config): Promise<void>
+  loadPlan(config: Config): Promise<{ plan: Plan; notice: string | null }>
+  savePlan(p: Plan): Promise<void>
+  loadState(config: Config): Promise<State>
+  mutateState<T>(config: Config, fn: (s: State) => { state: State; result: T } | null): Promise<T | null>
+  appendHistory(events: HistoryEvent[]): Promise<void>
+  readHistory(sinceDay?: string): Promise<HistoryEvent[]>
+  stateVersion(): Promise<number>
+  isFirstRun(): Promise<boolean>
+}
+
+const MAX_ATTEMPTS = 5
+const PLAN_NOTICE = 'plan.json was invalid — using the premade plan'
+
+function isMissing(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false
+  const code = (e as { code?: unknown }).code
+  const msg = (e as { message?: unknown }).message
+  return code === 'ENOENT' || (typeof msg === 'string' && /ENOENT/.test(msg))
+}
+
+function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try { return { ok: true, value: JSON.parse(text) } } catch { return { ok: false } }
+}
+
+function isEvent(v: unknown): v is HistoryEvent {
+  if (typeof v !== 'object' || v === null) return false
+  const e = v as Record<string, unknown>
+  return typeof e.t === 'number' && typeof e.day === 'string' && typeof e.action === 'string'
+}
+
+export function createStorage(fs: FsLike, home: string, clock: { now(): number }): Storage {
+  const dir = `${home}/.claude-workout`
+  const path = (name: string) => `${dir}/${name}`
+
+  async function readOrNull(p: string): Promise<string | null> {
+    try { return await fs.read(p) } catch { return null }
+  }
+
+  // version 0 = absent. A present file whose stat has no version cannot be conditioned on.
+  async function versionOf(p: string): Promise<number> {
+    try {
+      const { version } = await fs.stat(p)
+      if (version === undefined) throw new Error(`${p}: no version available for compare-and-set`)
+      return version
+    } catch (e) {
+      if (isMissing(e)) return 0
+      throw e
+    }
+  }
+
+  // stat -> read -> compute -> conditional write; retried on a miss or ELOCKED.
+  async function cas<T>(
+    name: string, label: string,
+    compute: (text: string | null) => { text: string; result: T } | null,
+  ): Promise<T | null> {
+    const p = path(name)
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const version = await versionOf(p)
+      const text = version === 0 ? null : await readOrNull(p)
+      const out = compute(text)
+      if (out === null) return null
+      try {
+        const r = await fs.write(p, out.text, { ifVersion: version })
+        if (r.isSet) return out.result
+      } catch (e) {
+        const code = (e as { code?: unknown } | null)?.code
+        const msg = (e as { message?: unknown } | null)?.message
+        if (!(code === 'ELOCKED' || (typeof msg === 'string' && /ELOCKED/.test(msg)))) throw e
+      }
+    }
+    throw new Error(`${label}: too many concurrent writers`)
+  }
+
+  const today = (config: Config) => dayKey(clock.now(), config.dayStartsAtHour)
+
+  async function loadState(config: Config): Promise<State> {
+    const text = await readOrNull(path('state.json'))
+    const day = today(config)
+    if (text === null) return emptyState(day)
+    const j = parseJson(text)
+    return parseState(j.ok ? j.value : undefined, day)
+  }
+
+  return {
+    dir,
+    async loadConfig() {
+      const text = await readOrNull(path('config.json'))
+      if (text === null) return defaultConfig()
+      const j = parseJson(text)
+      return j.ok ? validateConfig(j.value) : defaultConfig()
+    },
+    async saveConfig(c) { await fs.write(path('config.json'), JSON.stringify(c, null, 2)) },
+    async loadPlan(config) {
+      const premade = () => premadePlan(config.goal, config.level, config.limits)
+      const text = await readOrNull(path('plan.json'))
+      if (text === null) return { plan: premade(), notice: null }
+      const j = parseJson(text)
+      if (j.ok) {
+        const v = validatePlan(j.value, config.limits)
+        if (v.ok) return { plan: v.plan, notice: null }
+      }
+      return { plan: premade(), notice: PLAN_NOTICE }
+    },
+    async savePlan(p) { await fs.write(path('plan.json'), JSON.stringify(p, null, 2)) },
+    loadState,
+    async mutateState<T>(config: Config, fn: (s: State) => { state: State; result: T } | null) {
+      return cas<T>('state.json', 'state.json', (text) => {
+        const day = today(config)
+        let current: State
+        if (text === null) current = emptyState(day)
+        else {
+          const j = parseJson(text)
+          current = parseState(j.ok ? j.value : undefined, day)
+        }
+        const out = fn(current)
+        return out === null ? null : { text: JSON.stringify(out.state, null, 2), result: out.result }
+      })
+    },
+    async appendHistory(events) {
+      if (events.length === 0) return
+      const add = events.map((e) => JSON.stringify(e) + '\n').join('')
+      await cas<void>('history.jsonl', 'history.jsonl', (text) => ({
+        text: (text ?? '') + (text !== null && text !== '' && !text.endsWith('\n') ? '\n' : '') + add,
+        result: undefined,
+      }))
+    },
+    async readHistory(sinceDay) {
+      const text = await readOrNull(path('history.jsonl'))
+      if (text === null) return []
+      const out: HistoryEvent[] = []
+      for (const line of text.split('\n')) {
+        if (line.trim() === '') continue
+        const j = parseJson(line)
+        if (!j.ok || !isEvent(j.value)) continue
+        if (sinceDay !== undefined && j.value.day < sinceDay) continue
+        out.push(j.value)
+      }
+      return out
+    },
+    stateVersion: () => versionOf(path('state.json')),
+    async isFirstRun() { return !(await fs.exists(path('config.json'))) },
+  }
+}

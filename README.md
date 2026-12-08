@@ -1,4 +1,4 @@
-# workout-breaks
+# git-swole
 
 A Claude Code mod that turns waiting on Claude into short exercise breaks. A Workout pane sits beside the chat and offers one small set at a time (push-ups, squats, stretches and so on), paced by how you use Claude. It tracks sets, water, a daily streak and optional progression. All data stays local in `~/.claude-workout`.
 

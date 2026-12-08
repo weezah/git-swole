@@ -35,7 +35,7 @@ export type Form = {
   confirmGoal: boolean
 }
 
-export const onboarding = atom({ plugin: 'workout-breaks', key: 'onboarding' } as const, null, {
+export const onboarding = atom({ plugin: 'git-swole', key: 'onboarding' } as const, null, {
   shape: 'onboarding-2',
 })
 

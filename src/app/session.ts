@@ -23,7 +23,7 @@ export type Snapshot = {
   summaryDay: string | null
 }
 
-export const snapshot = atom({ plugin: 'workout-breaks', key: 'snapshot' } as const, null, {
+export const snapshot = atom({ plugin: 'git-swole', key: 'snapshot' } as const, null, {
   shape: 'snapshot-3',
 })
 

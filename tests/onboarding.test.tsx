@@ -14,7 +14,7 @@ const TODAY = dayKey(NOW, 4)
 const USAGE = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
 
 const PANE = {
-  plugin: 'workout-breaks', component: 'Pane', requestId: 'workout', surface: 'terminal',
+  plugin: 'git-swole', component: 'Pane', requestId: 'workout', surface: 'terminal',
   props: { title: 'Workout', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 

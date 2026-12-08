@@ -1,5 +1,5 @@
 {
-  "name": "workout-breaks",
+  "name": "git-swole",
   "version": "0.1.0",
   "description": "Balanced exercise and water breaks while you work with Claude",
   "types": "./types/index.d.ts"

@@ -18,7 +18,7 @@ const cfg0 = defaultConfig()
 const plan = premadePlan(cfg0.goal, cfg0.level, cfg0.limits)
 
 const PANE = {
-  plugin: 'workout-breaks', component: 'Pane', requestId: 'workout', surface: 'terminal',
+  plugin: 'git-swole', component: 'Pane', requestId: 'workout', surface: 'terminal',
   props: { title: 'Workout', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 

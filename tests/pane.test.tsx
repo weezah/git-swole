@@ -16,7 +16,7 @@ const cfg = defaultConfig()
 const plan = premadePlan(cfg.goal, cfg.level, cfg.limits)
 
 const PANE = {
-  plugin: 'workout-breaks',
+  plugin: 'git-swole',
   component: 'Pane',
   requestId: 'workout',
   props: {

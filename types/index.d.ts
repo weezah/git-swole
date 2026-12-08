@@ -102,6 +102,6 @@ declare module 'claude-code' {
   } | null
 
   interface PluginState {
-    'workout-breaks': { snapshot: Shaped<WorkoutSnapshot>; onboarding: Shaped<WorkoutOnboarding> }
+    'git-swole': { snapshot: Shaped<WorkoutSnapshot>; onboarding: Shaped<WorkoutOnboarding> }
   }
 }

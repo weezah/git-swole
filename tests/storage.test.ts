@@ -127,8 +127,41 @@ test('appendHistory concurrent from two storages keeps both lines', async () => 
 test('readHistory skips a broken line and filters by day', async () => {
   const fs = memoryFs()
   const s = createStorage(fs, HOME, clock)
-  fs.files.set(`${s.dir}/history.jsonl`,
+  fs.files.set(`${s.dir}/history-2026-12.jsonl`,
     [JSON.stringify(ev(1, '2026-12-01')), '{broken', '', '{"t":"x","day":"d","action":"a"}', JSON.stringify(ev(2, '2026-12-05'))].join('\n') + '\n')
   expect((await s.readHistory()).map((e) => e.t)).toEqual([1, 2])
   expect((await s.readHistory('2026-12-05')).map((e) => e.t)).toEqual([2])
+})
+
+test('history rotates by month and readHistory spans files', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  await s.appendHistory([ev(1, '2026-11-30'), ev(2, '2026-12-01')])
+  expect(fs.files.has(`${s.dir}/history-2026-11.jsonl`)).toBe(true)
+  expect(fs.files.has(`${s.dir}/history-2026-12.jsonl`)).toBe(true)
+  expect((await s.readHistory('2026-11-01')).map((e) => e.t)).toEqual([1, 2])
+  expect((await s.readHistory('2026-12-01')).map((e) => e.t)).toEqual([2])
+  expect((await s.readHistory()).length).toBe(2)
+})
+
+test('a failed read never leads to an overwrite', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  fs.files.set(`${s.dir}/state.json`, JSON.stringify({ ...emptyState(today), resolvedToday: 4 }))
+  fs.files.set(`${s.dir}/history-2026-12.jsonl`, JSON.stringify(ev(1, '2026-12-01')) + '\n')
+  const before = new Map(fs.files)
+  fs.read = () => Promise.reject(Object.assign(new Error('read failed: EIO'), { code: 'EIO' }))
+  await expect(s.mutateState(cfg, (st) => ({ state: st, result: 1 }))).rejects.toThrow('EIO')
+  await expect(s.appendHistory([ev(2, '2026-12-02')])).rejects.toThrow('EIO')
+  expect(fs.files).toEqual(before)
+})
+
+test('memoryFs seeded files have a consistent version', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  const p = `${s.dir}/state.json`
+  fs.files.set(p, JSON.stringify({ ...emptyState(today), resolvedToday: 2 }))
+  expect((await fs.write(p, 'x', { ifVersion: 0 })).isSet).toBe(false)
+  expect(await s.mutateState(cfg, (st) => ({ state: { ...st, resolvedToday: 3 }, result: 'ok' }))).toBe('ok')
+  expect((await s.loadState(cfg)).resolvedToday).toBe(3)
 })

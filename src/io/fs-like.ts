@@ -8,6 +8,7 @@ export type FsLike = {
   write(path: string, data: string, options: { ifVersion: number }): Promise<{ isSet: boolean; version: number }>
   stat(path: string): Promise<{ version?: number }>
   exists(path: string): Promise<boolean>
+  list(path: string): Promise<{ name: string }[]>
 }
 
 export type MemoryFs = FsLike & {
@@ -27,7 +28,7 @@ export function memoryFs(): MemoryFs {
   const files = new Map<string, string>()
   const versions = new Map<string, number>()
   const bump = (p: string): number => {
-    const v = (versions.get(p) ?? 0) + 1
+    const v = (versions.get(p) ?? (files.has(p) ? 1 : 0)) + 1
     versions.set(p, v)
     return v
   }
@@ -46,7 +47,7 @@ export function memoryFs(): MemoryFs {
         return
       }
       fs.beforeWrite?.(path)
-      const cur = files.has(path) ? (versions.get(path) ?? 0) : 0
+      const cur = files.has(path) ? (versions.get(path) ?? 1) : 0
       if (cur !== options.ifVersion) return { isSet: false, version: cur }
       files.set(path, data)
       return { isSet: true, version: bump(path) }
@@ -54,6 +55,13 @@ export function memoryFs(): MemoryFs {
     async stat(path) {
       if (!files.has(path)) throw enoent('stat', path)
       return { version: versions.get(path) ?? 1 }
+    },
+    async list(path) {
+      const prefix = path.endsWith('/') ? path : path + '/'
+      const names = [...files.keys()].filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+        .map((k) => ({ name: k.slice(prefix.length) }))
+      if (names.length === 0) throw enoent('list', path)
+      return names
     },
     async exists(path) {
       return files.has(path)

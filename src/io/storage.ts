@@ -38,12 +38,26 @@ function isEvent(v: unknown): v is HistoryEvent {
   return typeof e.t === 'number' && typeof e.day === 'string' && typeof e.action === 'string'
 }
 
+const HISTORY_RE = /^history-(\d{4}-\d{2})\.jsonl$/
+const monthOf = (day: string) => day.slice(0, 7)
+const historyName = (month: string) => `history-${month}.jsonl`
+
 export function createStorage(fs: FsLike, home: string, clock: { now(): number }): Storage {
   const dir = `${home}/.claude-workout`
   const path = (name: string) => `${dir}/${name}`
 
+  // Lenient read for loads: any failure falls back to defaults.
   async function readOrNull(p: string): Promise<string | null> {
     try { return await fs.read(p) } catch { return null }
+  }
+
+  // Strict read for CAS: only a missing file is null; any other failure propagates
+  // so we never overwrite a file we could not read.
+  async function readStrict(p: string): Promise<string | null> {
+    try { return await fs.read(p) } catch (e) {
+      if (isMissing(e)) return null
+      throw e
+    }
   }
 
   // version 0 = absent. A present file whose stat has no version cannot be conditioned on.
@@ -66,7 +80,7 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
     const p = path(name)
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const version = await versionOf(p)
-      const text = version === 0 ? null : await readOrNull(p)
+      const text = version === 0 ? null : await readStrict(p)
       const out = compute(text)
       if (out === null) return null
       try {
@@ -128,22 +142,38 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
     },
     async appendHistory(events) {
       if (events.length === 0) return
-      const add = events.map((e) => JSON.stringify(e) + '\n').join('')
-      await cas<void>('history.jsonl', 'history.jsonl', (text) => ({
-        text: (text ?? '') + (text !== null && text !== '' && !text.endsWith('\n') ? '\n' : '') + add,
-        result: undefined,
-      }))
+      const byMonth = new Map<string, string>()
+      for (const e of events) {
+        const m = monthOf(e.day)
+        byMonth.set(m, (byMonth.get(m) ?? '') + JSON.stringify(e) + '\n')
+      }
+      for (const [m, add] of byMonth) {
+        const name = historyName(m)
+        await cas<void>(name, name, (text) => ({
+          text: (text ?? '') + (text !== null && text !== '' && !text.endsWith('\n') ? '\n' : '') + add,
+          result: undefined,
+        }))
+      }
     },
     async readHistory(sinceDay) {
-      const text = await readOrNull(path('history.jsonl'))
-      if (text === null) return []
+      let names: string[]
+      try { names = (await fs.list(dir)).map((f) => f.name) } catch { names = [] }
+      const since = sinceDay === undefined ? undefined : monthOf(sinceDay)
+      const months = names
+        .map((n) => HISTORY_RE.exec(n)?.[1])
+        .filter((m): m is string => m !== undefined && (since === undefined || m >= since))
+        .sort()
       const out: HistoryEvent[] = []
-      for (const line of text.split('\n')) {
-        if (line.trim() === '') continue
-        const j = parseJson(line)
-        if (!j.ok || !isEvent(j.value)) continue
-        if (sinceDay !== undefined && j.value.day < sinceDay) continue
-        out.push(j.value)
+      for (const m of months) {
+        const text = await readOrNull(path(historyName(m)))
+        if (text === null) continue
+        for (const line of text.split('\n')) {
+          if (line.trim() === '') continue
+          const j = parseJson(line)
+          if (!j.ok || !isEvent(j.value)) continue
+          if (sinceDay !== undefined && j.value.day < sinceDay) continue
+          out.push(j.value)
+        }
       }
       return out
     },

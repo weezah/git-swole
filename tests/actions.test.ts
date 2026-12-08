@@ -1,0 +1,192 @@
+import { test, expect } from 'claude-code/testing'
+import { memoryFs } from '../src/io/fs-like'
+import { createStorage } from '../src/io/storage'
+import { defaultConfig, emptyState } from '../src/core/validate'
+import { premadePlan } from '../src/core/plans'
+import { dayKey } from '../src/core/day'
+import { done, skip, snooze, drinkWater, pause, resume, onPrompt, trySurface, rollState } from '../src/app/actions'
+import type { Ctx } from '../src/app/actions'
+import type { Config, Pending, State } from '../src/core/types'
+
+const HOME = '/home/u'
+const NOW = new Date(2026, 11, 8, 12, 0).getTime()
+const cfg: Config = defaultConfig()
+const plan = premadePlan(cfg.goal, cfg.level, cfg.limits)
+const today = dayKey(NOW, cfg.dayStartsAtHour)
+
+function setup(now = NOW, config: Config = cfg) {
+  const fs = memoryFs()
+  const mk = (): Ctx => ({ storage: createStorage(fs, HOME, { now: () => now }), config, plan, now })
+  return { fs, a: mk(), b: mk() }
+}
+const pendingOf = (id = 'x', group: Pending['group'] = 'push'): Pending =>
+  ({ exerciseId: id, group, amount: 10, unit: 'reps', shownAt: NOW - 1000, snoozedUntil: null })
+async function seed(ctx: Ctx, patch: Partial<State>) {
+  await ctx.storage.mutateState(ctx.config, (s) => ({ state: { ...emptyState(s.day), ...patch }, result: null }))
+}
+const events = (ctx: Ctx) => ctx.storage.readHistory()
+
+test('concurrent done counts once', async () => {
+  const { a, b } = setup()
+  const p = pendingOf(plan.exercises[0]!.id, plan.exercises[0]!.group)
+  await seed(a, { day: today, pending: p })
+  const r = await Promise.all([done(a, p.exerciseId), done(b, p.exerciseId)])
+  expect(r.filter(Boolean).length).toBe(1)
+  const s = await a.storage.loadState(cfg)
+  expect(s.resolvedToday).toBe(1)
+  expect(s.pending).toBe(null)
+  expect(s.doneByGroup[p.group]).toBe(1)
+  expect(s.lastGroup).toBe(p.group)
+  expect(s.lastDoneAt[p.exerciseId]).toBe(NOW)
+  expect((await events(a)).filter((e) => e.action === 'done').length).toBe(1)
+})
+
+test('done on a non-matching or snoozed pending is a no-op', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, pending: pendingOf('x') })
+  expect(await done(a, 'other')).toBe(false)
+  await snooze(a, 'x')
+  expect(await done(a, 'x')).toBe(false)
+  expect((await a.storage.loadState(cfg)).resolvedToday).toBe(0)
+})
+
+test('only one tab surfaces', async () => {
+  const { a, b } = setup()
+  await seed(a, { day: today, lastResolvedAt: NOW - 60 * 60_000 })
+  const r = await Promise.all([trySurface(a, 'prompt'), trySurface(b, 'prompt')])
+  expect(r.filter((x) => x !== null).length).toBe(1)
+  const s = await a.storage.loadState(cfg)
+  expect(s.pending).toEqual(r.find((x) => x !== null))
+  expect((await events(a)).filter((e) => e.action === 'shown').length).toBe(1)
+})
+
+test('skip surfaces a different group', async () => {
+  const { a } = setup()
+  const first = plan.exercises[0]!
+  await seed(a, { day: today, pending: pendingOf(first.id, first.group), lastResolvedAt: NOW - 60 * 60_000 })
+  expect(await skip(a, first.id)).toBe(true)
+  const s = await a.storage.loadState(cfg)
+  expect(s.resolvedToday).toBe(1)
+  expect(s.pending).not.toBe(null)
+  expect(s.pending!.group).not.toBe(first.group)
+  const ev = await events(a)
+  expect(ev.map((e) => e.action)).toEqual(['skip', 'shown'])
+})
+
+test('skip does not surface a replacement when pacing says wait', async () => {
+  const { a } = setup()
+  const first = plan.exercises[0]!
+  await seed(a, { day: today, pending: pendingOf(first.id, first.group), lastResolvedAt: NOW - 60_000 })
+  await skip(a, first.id)
+  const s = await a.storage.loadState(cfg)
+  expect(s.pending).toBe(null)
+  expect(s.lastResolvedAt).toBe(NOW)
+})
+
+test('snooze keeps the same exercise and hides it for 10 min', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, pending: pendingOf('x') })
+  expect(await snooze(a, 'x')).toBe(true)
+  let s = await a.storage.loadState(cfg)
+  expect(s.pending!.exerciseId).toBe('x')
+  expect(s.pending!.snoozedUntil).toBe(NOW + 10 * 60_000)
+  expect((await events(a)).map((e) => e.action)).toEqual(['snooze'])
+  // expired snooze is actionable again
+  const c2: Ctx = { ...a, now: NOW + 11 * 60_000 }
+  expect(await done(c2, 'x')).toBe(true)
+  s = await a.storage.loadState(cfg)
+  expect(s.resolvedToday).toBe(1)
+})
+
+test('cap reached -> onPrompt surfaces nothing', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, resolvedToday: plan.dailySets, lastResolvedAt: NOW - 3_600_000 })
+  const r = await onPrompt(a)
+  expect(r.surfaced).toBe(null)
+})
+
+test('onPrompt surfaces when due, increments promptsSinceLast', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, lastResolvedAt: NOW - 3_600_000 })
+  const r = await onPrompt(a)
+  expect(r.surfaced).not.toBe(null)
+  expect(r.surfaced!.amount).toBeGreaterThanOrEqual(1)
+  expect((await a.storage.loadState(cfg)).promptsSinceLast).toBe(1)
+})
+
+test('pending amount is clamped to unit bounds', async () => {
+  const ex = { ...plan.exercises[0]!, unit: 'reps' as const }
+  const p2 = { ...plan, exercises: [ex], groupWeights: { [ex.group]: 1 } }
+  const { a } = setup()
+  const c: Ctx = { ...a, plan: p2 }
+  await seed(c, { day: today, lastResolvedAt: NOW - 3_600_000, progress: { [ex.id]: 400 } })
+  const r = await trySurface(c, 'prompt')
+  expect(r!.amount).toBe(50)
+})
+
+test('rollover clears pending and offers summary once', async () => {
+  const yesterday = new Date(2026, 11, 7, 23, 0).getTime()
+  const now = new Date(2026, 11, 8, 9, 0).getTime()
+  const { a, b } = setup(now)
+  const yday = dayKey(yesterday, cfg.dayStartsAtHour)
+  await seed(a, { day: yday, pending: { ...pendingOf('x'), shownAt: yesterday }, resolvedToday: 3, progress: { x: 12 }, lastDoneAt: { x: 5 } })
+  const r = await Promise.all([onPrompt(a), onPrompt(b)])
+  expect(r.filter((x) => x.offerSummaryFor === yday).length).toBe(1)
+  expect(r.filter((x) => x.offerSummaryFor !== null).length).toBe(1)
+  const s = await a.storage.loadState(cfg)
+  expect(s.day).toBe(dayKey(now, cfg.dayStartsAtHour))
+  expect(s.pending?.shownAt === yesterday).toBe(false)
+  expect(s.resolvedToday).toBe(0)
+  expect(s.progress).toEqual({ x: 12 })
+  expect(s.lastDoneAt).toEqual({ x: 5 })
+  expect(s.summaryOfferedFor).toBe(yday)
+})
+
+test('rollover offers the last active day after several days', async () => {
+  const now = new Date(2026, 11, 8, 9, 0).getTime()
+  const { a } = setup(now)
+  await seed(a, { day: '2026-12-04' })
+  expect((await onPrompt(a)).offerSummaryFor).toBe('2026-12-04')
+})
+
+test('rollState applies progression only when due', () => {
+  const ex = plan.exercises[0]!
+  const evs = [1, 2].map((i) => ({ t: i, day: '2026-12-05', action: 'shown' as const, exerciseId: ex.id, group: ex.group }))
+  const prev: State = { ...emptyState('2026-12-07'), lastProgressionDay: null }
+  const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs })
+  expect(on.state.progress[ex.id]).toBeGreaterThan(ex.base[plan.level])
+  expect(on.state.lastProgressionDay).toBe('2026-12-08')
+  expect(on.offerSummaryFor).toBe('2026-12-07')
+  const recent = rollState({ ...prev, lastProgressionDay: '2026-12-04' }, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs })
+  expect(recent.state.progress).toEqual({})
+  expect(recent.state.lastProgressionDay).toBe('2026-12-04')
+  const off = rollState(prev, '2026-12-08', { config: { ...cfg, progression: null }, plan, events: evs })
+  expect(off.state.progress).toEqual({})
+})
+
+test('usage logged once per day', async () => {
+  const { a, b } = setup()
+  await Promise.all([onPrompt(a), onPrompt(b)])
+  await onPrompt(a)
+  expect((await events(a)).filter((e) => e.action === 'usage').length).toBe(1)
+})
+
+test('drinkWater increments and logs', async () => {
+  const { a, b } = setup()
+  await Promise.all([drinkWater(a), drinkWater(b)])
+  const s = await a.storage.loadState(cfg)
+  expect(s.water.count).toBe(2)
+  expect(s.water.lastAt).toBe(NOW)
+  expect((await events(a)).filter((e) => e.action === 'water').length).toBe(2)
+})
+
+test('pause blocks surfacing until resume', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, lastResolvedAt: NOW - 3_600_000 })
+  expect(await pause(a)).toBe(true)
+  expect((await events(a)).filter((e) => e.action === 'pause').length).toBe(1)
+  expect((await onPrompt(a)).surfaced).toBe(null)
+  expect(await resume(a)).toBe(true)
+  expect((await a.storage.loadState(cfg)).pausedDay).toBe(null)
+  expect((await onPrompt(a)).surfaced).not.toBe(null)
+})

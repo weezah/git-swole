@@ -206,6 +206,42 @@ test('same level keeps progress', async ($, on) => {
   await ui.unmount()
 })
 
+async function repair(
+  $: any, on: any, o: { broken: boolean; from: Config['level']; to: Config['level'] },
+) {
+  const config = { ...defaultConfig(), level: o.from }
+  const { fs, clock } = await setup($, on, { config, state: { progress: { squat: 30 }, progressLevel: o.from } })
+  if (o.broken) fs.files.set(`${DIR}/config.json`, '{')
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
+  await clock.settle()
+  const ui = await $.ui.mount(PANE)
+  await ui.select({ key: 'level', value: o.to })
+  await ui.press({ key: 'continue' })
+  const out = { fs, state: json(fs, 'state.json'), config: json(fs, 'config.json') }
+  await ui.unmount()
+  return out
+}
+
+test('setup repairing a broken config at the same level keeps progress', async ($, on) => {
+  const r = await repair($, on, { broken: true, from: 'advanced', to: 'advanced' })
+  expect(r.config.level).toBe('advanced')
+  expect(r.state.progress).toEqual({ squat: 30 })
+  expect(r.state.progressLevel).toBe('advanced')
+})
+
+test('setup repairing a broken config to a different level resets progress (via matchLevel)', async ($, on) => {
+  const r = await repair($, on, { broken: true, from: 'advanced', to: 'beginner' })
+  expect(r.config.level).toBe('beginner')
+  expect(r.state.progress).toEqual({})
+  expect(r.state.progressLevel).toBe('beginner')
+})
+
+test('setup with a trusted config changing level resets progress', async ($, on) => {
+  const r = await repair($, on, { broken: false, from: 'intermediate', to: 'advanced' })
+  expect(r.state.progress).toEqual({})
+  expect(r.state.progressLevel).toBe('advanced')
+})
+
 test('goal change with a custom plan asks keep or switch', async ($, on) => {
   const config = defaultConfig()
   const plan = { ...JSON.parse(customReply()), source: 'custom' }

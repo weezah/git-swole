@@ -155,7 +155,7 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
         try { await cas<void>('plan.json', 'plan.json', (cur) => (cur === text ? { text: JSON.stringify(fresh, null, 2), result: undefined } : null)) } catch { /* used anyway; retried next load */ }
         return { plan: fresh, notice: null }
       }
-      if (!trusted) return { plan: { ...plan, level: config.level }, notice: null }
+      if (!trusted) return { plan, notice: null } // keeps its own level: config.level is a default here
       const fits = validatePlan(plan, config.limits).ok
       return { plan: { ...plan, level: config.level }, notice: fits ? null : CUSTOM_LIMITS_NOTICE }
     },

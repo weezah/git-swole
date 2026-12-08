@@ -91,3 +91,12 @@ test('untrusted config: premade plan on disk is not rebuilt', async () => {
   expect(r.plan).toEqual(old)
   expect(fs.versions.get(`${D}/plan.json`)).toBe(v)
 })
+
+test('untrusted config: a custom plan keeps its own level', async () => {
+  const fs = memoryFs()
+  const st = createStorage(fs, HOME, { now: () => NOW })
+  const custom = { ...premadePlan('build-muscle', 'advanced', []), source: 'custom' as const }
+  await st.savePlan(custom)
+  expect((await st.loadPlan(defaultConfig(), false)).plan.level).toBe('advanced')
+  expect((await st.loadPlan({ ...defaultConfig(), level: 'beginner' }, true)).plan.level).toBe('beginner')
+})

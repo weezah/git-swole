@@ -303,3 +303,14 @@ test('state from before progressLevel existed adopts config.level without losing
   expect(s.progress).toEqual({ x: 12 })
   expect(s.progressLevel).toBe(cfg.level)
 })
+
+test('a history list failure (not ENOENT) on rollover does not consume the progression window', async () => {
+  const now = new Date(2026, 11, 8, 9, 0).getTime()
+  const { fs, a } = setup(now)
+  await seed(a, { day: '2026-12-07', usageLoggedDay: '2026-12-07' })
+  fs.list = () => Promise.reject(Object.assign(new Error('list failed: EIO'), { code: 'EIO' }))
+  await onPrompt({ ...a, config: { ...cfg, progression: true } })
+  const s = await a.storage.loadState(cfg)
+  expect(s.day).toBe('2026-12-08')
+  expect(s.lastProgressionDay).toBe(null)
+})

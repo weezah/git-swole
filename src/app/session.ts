@@ -8,7 +8,7 @@ import { dayKey } from '../core/day'
 import { defaultConfig, emptyState } from '../core/validate'
 import { premadePlan } from '../core/plans'
 import { capFor } from '../core/pacing'
-import { streak } from '../core/stats'
+import { shiftDay, streak } from '../core/stats'
 import { dayReport, reportSince } from '../ui/text'
 import { rollover } from './actions'
 import type { Ctx } from './actions'
@@ -87,7 +87,8 @@ export async function buildSnapshot(st: Storage, now: number, view: Snapshot['vi
   const { config, plan } = ctx
   const state = await st.loadState(config)
   const today = dayKey(now, config.dayStartsAtHour)
-  const events = await st.readHistory(dayKey(now - 60 * 86_400_000, config.dayStartsAtHour))
+  // Lenient: a history read failure must not blank the pane; the streak just reads 0.
+  const events = await st.readHistory(shiftDay(today, -60))
   const run = streak(events, today, capFor(config, plan), config.streakThreshold)
   return { state, plan, config, streak: run, notice, view, summaryDay }
 }
@@ -202,7 +203,7 @@ export async function loadSummaryMarkdown($: Dollar, snap: Snapshot): Promise<st
   if (day === null) return ''
   try {
     const st = await getStorage($)
-    const events = await st.readHistory(reportSince(day))
+    const events = await st.readHistory(reportSince(day), { strict: true })
     const today = dayKey(await nowOf($), snap.config.dayStartsAtHour)
     return dayReport(events, day, today, snap.streak, snap)
   } catch (err) {

@@ -2,7 +2,7 @@ import { dayKey, dayStart } from '../core/day'
 import { isDue } from '../core/pacing'
 import { pickNext } from '../core/scheduler'
 import { amountFor } from '../core/plans'
-import { progressionUpdates } from '../core/stats'
+import { progressionUpdates, shiftDay } from '../core/stats'
 import { emptyState, UNIT_BOUNDS } from '../core/validate'
 import type { Config, Group, HistoryEvent, Level, Pending, Plan, State } from '../core/types'
 import type { Storage } from '../io/storage'
@@ -64,8 +64,8 @@ async function prefetchEvents(ctx: Ctx, today: string): Promise<{ events: Histor
   try {
     const s = await ctx.storage.loadState(ctx.config)
     if (s.day === today || !progressionDue(s, today, ctx.config, ctx.plan)) return { events: [], fetched: true }
-    const since = dayKey(dayStart(today, 0) - 7 * DAY_MS + 12 * 3_600_000, 0)
-    return { events: await ctx.storage.readHistory(since), fetched: true }
+    // Strict: a history that could not be read must not count as "no sets shown".
+    return { events: await ctx.storage.readHistory(shiftDay(today, -7), { strict: true }), fetched: true }
   } catch {
     return { events: [], fetched: false }
   }

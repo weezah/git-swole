@@ -23,12 +23,12 @@ const PANE = {
 
 const registered: any[] = []
 const opened = { count: 0 }
-const broken = { read: false }
+const broken: { read: boolean; path: RegExp | null } = { read: false, path: null }
 const slow: { ms: number; sleep: ((ms: number) => Promise<void>) | null } = { ms: 0, sleep: null }
 function bindFs(on: any, fs: MemoryFs) {
   const answer = (fn: (e: any) => Promise<unknown>, op?: 'read') => async (_: unknown, e: any) => {
     try {
-      if (op !== undefined && broken[op]) throw new Error('EIO disk on fire')
+      if (op !== undefined && (broken[op] || broken.path?.test(e.path))) throw new Error('EIO disk on fire')
       if (op === 'read' && slow.ms > 0 && slow.sleep !== null) await slow.sleep(slow.ms)
       return { value: await fn(e) }
     } catch (err) { return { deny: (err as Error).message } }
@@ -46,6 +46,7 @@ async function setup(
   o: { patch?: (s: State) => Partial<State>; config?: Partial<Config>; placed?: boolean; history?: HistoryEvent[] } = {},
 ) {
   broken.read = false
+  broken.path = null
   registered.length = 0
   opened.count = 0
   slow.ms = 0
@@ -226,8 +227,25 @@ test('unknown subcommand lists every subcommand', async ($, on) => {
 test('storage failure becomes a one-line reply, never a throw', async ($, on) => {
   const { clock } = await setup($, on, { history: [doneEv(TODAY)] })
   broken.read = true
-  for (const args of ['today', 'history', 'done', 'water', 'config', 'pause']) {
+  for (const args of ['today', 'history', 'done', 'water', 'pause']) {
     const t = await run($, clock, args)
     expect(t).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
   }
+})
+
+test('config shows the path and config even when state.json is broken', async ($, on) => {
+  const { clock, cfg } = await setup($, on, { config: { snoozeMinutes: 7 } })
+  broken.path = /state\.json$/
+  const t = await run($, clock, 'config')
+  expect(t).toContain(`${HOME}/.claude-workout/config.json`)
+  expect(t).toContain(JSON.stringify(cfg, null, 2))
+})
+
+test('history works with a broken state.json, and a broken history file is an error, not an empty list', async ($, on) => {
+  const { clock } = await setup($, on, { history: [ev('usage', dayAgo(1)), doneEv(dayAgo(1))] })
+  broken.path = /state\.json$/
+  expect((await run($, clock, 'history 3')).split('\n')[1]).toBe(`${dayAgo(1)} 1/8 💧0 ✗`)
+  broken.path = /history-.*\.jsonl$/
+  expect(await run($, clock, 'history')).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+  expect(await run($, clock, 'today')).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
 })

@@ -1,5 +1,6 @@
 import { dayKey } from '../core/day'
 import { capFor } from '../core/pacing'
+import { shiftDay } from '../core/stats'
 import { dayReport, historyMarkdown, reportSince } from '../ui/text'
 import { done, drinkWater, pause, resume, rollover, skip, snooze } from './actions'
 import type { Ctx } from './actions'
@@ -68,7 +69,7 @@ async function todayText($: Dollar): Promise<string> {
   const st = await getStorage($)
   const snap = await buildSnapshot(st, await nowOf($))
   const today = dayKey(await nowOf($), snap.config.dayStartsAtHour)
-  const events = await st.readHistory(reportSince(today))
+  const events = await st.readHistory(reportSince(today), { strict: true })
   return dayReport(events, today, today, snap.streak, snap)
 }
 
@@ -76,9 +77,8 @@ async function historyText($: Dollar, arg: string | undefined): Promise<string> 
   const n = Number.parseInt(arg ?? '', 10)
   const days = Number.isFinite(n) ? Math.min(90, Math.max(1, n)) : 7
   const { ctx } = await makeCtx($)
-  await rollover(ctx) // loads are lenient; this strict read makes a broken disk an error, not an empty list
   const today = dayKey(ctx.now, ctx.config.dayStartsAtHour)
-  const events = await ctx.storage.readHistory(dayKey(ctx.now - (days - 1) * 86_400_000, ctx.config.dayStartsAtHour))
+  const events = await ctx.storage.readHistory(shiftDay(today, -(days - 1)), { strict: true })
   return historyMarkdown(events, today, days, capFor(ctx.config, ctx.plan), ctx.config.streakThreshold)
 }
 
@@ -107,7 +107,6 @@ async function water($: Dollar): Promise<string> {
 
 async function configText($: Dollar): Promise<string> {
   const { ctx } = await makeCtx($)
-  await rollover(ctx) // see historyText
   const st = ctx.storage
   const config = ctx.config
   return [

@@ -1,5 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import { memoryFs } from '../src/io/fs-like'
+import type { MemoryFs } from '../src/io/fs-like'
 import { createStorage } from '../src/io/storage'
 import { defaultConfig, emptyState } from '../src/core/validate'
 import { premadePlan } from '../src/core/plans'
@@ -25,12 +26,24 @@ async function seed(ctx: Ctx, patch: Partial<State>) {
   await ctx.storage.mutateState(ctx.config, (s) => ({ state: { ...emptyState(s.day), ...patch }, result: null }))
 }
 const events = (ctx: Ctx) => ctx.storage.readHistory()
+/** Bump state.json's version before the first conditional write(s) are evaluated, so they lose the CAS. Returns hook-call counter. */
+function forceConflict(fs: MemoryFs, times = 1) {
+  const c = { calls: 0, bumped: 0 }
+  fs.beforeWrite = (p) => {
+    if (!p.endsWith('/state.json')) return
+    c.calls++
+    if (c.bumped < times) { c.bumped++; void fs.write(p, fs.files.get(p) ?? '') }
+  }
+  return c
+}
 
 test('concurrent done counts once', async () => {
-  const { a, b } = setup()
+  const { fs, a, b } = setup()
   const p = pendingOf(plan.exercises[0]!.id, plan.exercises[0]!.group)
   await seed(a, { day: today, pending: p })
+  const hook = forceConflict(fs, 2)
   const r = await Promise.all([done(a, p.exerciseId), done(b, p.exerciseId)])
+  expect(hook.calls).toBeGreaterThan(2) // at least one retry happened
   expect(r.filter(Boolean).length).toBe(1)
   const s = await a.storage.loadState(cfg)
   expect(s.resolvedToday).toBe(1)
@@ -51,9 +64,11 @@ test('done on a non-matching or snoozed pending is a no-op', async () => {
 })
 
 test('only one tab surfaces', async () => {
-  const { a, b } = setup()
+  const { fs, a, b } = setup()
   await seed(a, { day: today, lastResolvedAt: NOW - 60 * 60_000 })
+  const hook = forceConflict(fs, 2)
   const r = await Promise.all([trySurface(a, 'prompt'), trySurface(b, 'prompt')])
+  expect(hook.calls).toBeGreaterThan(2)
   expect(r.filter((x) => x !== null).length).toBe(1)
   const s = await a.storage.loadState(cfg)
   expect(s.pending).toEqual(r.find((x) => x !== null))
@@ -127,10 +142,12 @@ test('pending amount is clamped to unit bounds', async () => {
 test('rollover clears pending and offers summary once', async () => {
   const yesterday = new Date(2026, 11, 7, 23, 0).getTime()
   const now = new Date(2026, 11, 8, 9, 0).getTime()
-  const { a, b } = setup(now)
+  const { fs, a, b } = setup(now)
   const yday = dayKey(yesterday, cfg.dayStartsAtHour)
   await seed(a, { day: yday, pending: { ...pendingOf('x'), shownAt: yesterday }, resolvedToday: 3, progress: { x: 12 }, lastDoneAt: { x: 5 } })
+  const hook = forceConflict(fs, 2)
   const r = await Promise.all([onPrompt(a), onPrompt(b)])
+  expect(hook.calls).toBeGreaterThan(2)
   expect(r.filter((x) => x.offerSummaryFor === yday).length).toBe(1)
   expect(r.filter((x) => x.offerSummaryFor !== null).length).toBe(1)
   const s = await a.storage.loadState(cfg)
@@ -140,6 +157,7 @@ test('rollover clears pending and offers summary once', async () => {
   expect(s.progress).toEqual({ x: 12 })
   expect(s.lastDoneAt).toEqual({ x: 5 })
   expect(s.summaryOfferedFor).toBe(yday)
+  expect(s.summaryDueFor).toBe(null)
 })
 
 test('rollover offers the last active day after several days', async () => {
@@ -153,14 +171,18 @@ test('rollState applies progression only when due', () => {
   const ex = plan.exercises[0]!
   const evs = [1, 2].map((i) => ({ t: i, day: '2026-12-05', action: 'shown' as const, exerciseId: ex.id, group: ex.group }))
   const prev: State = { ...emptyState('2026-12-07'), lastProgressionDay: null }
-  const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs })
+  const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
   expect(on.state.progress[ex.id]).toBeGreaterThan(ex.base[plan.level])
   expect(on.state.lastProgressionDay).toBe('2026-12-08')
-  expect(on.offerSummaryFor).toBe('2026-12-07')
-  const recent = rollState({ ...prev, lastProgressionDay: '2026-12-04' }, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs })
+  expect(on.state.summaryDueFor).toBe('2026-12-07')
+  expect(on.state.summaryOfferedFor).toBe(null)
+  const recent = rollState({ ...prev, lastProgressionDay: '2026-12-04' }, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
   expect(recent.state.progress).toEqual({})
   expect(recent.state.lastProgressionDay).toBe('2026-12-04')
-  const off = rollState(prev, '2026-12-08', { config: { ...cfg, progression: null }, plan, events: evs })
+  const unfetched = rollState({ ...prev }, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: [], fetched: false })
+  expect(unfetched.state.progress).toEqual({})
+  expect(unfetched.state.lastProgressionDay).toBe(null)
+  const off = rollState(prev, '2026-12-08', { config: { ...cfg, progression: null }, plan, events: evs, fetched: true })
   expect(off.state.progress).toEqual({})
 })
 
@@ -189,4 +211,40 @@ test('pause blocks surfacing until resume', async () => {
   expect(await resume(a)).toBe(true)
   expect((await a.storage.loadState(cfg)).pausedDay).toBe(null)
   expect((await onPrompt(a)).surfaced).not.toBe(null)
+})
+
+test('next-day drinkWater then onPrompt still offers the summary exactly once across two tabs', async () => {
+  const now = new Date(2026, 11, 8, 9, 0).getTime()
+  const { fs, a, b } = setup(now)
+  await seed(a, { day: '2026-12-07' })
+  expect(await drinkWater(a)).toBe(true)
+  expect((await a.storage.loadState(cfg)).summaryDueFor).toBe('2026-12-07')
+  const hook = forceConflict(fs, 2)
+  const r = await Promise.all([onPrompt(a), onPrompt(b)])
+  expect(hook.calls).toBeGreaterThan(2)
+  expect(r.filter((x) => x.offerSummaryFor === '2026-12-07').length).toBe(1)
+  expect(r.filter((x) => x.offerSummaryFor !== null).length).toBe(1)
+  expect((await onPrompt(a)).offerSummaryFor).toBe(null)
+})
+
+test('history read failure on rollover does not consume the progression window', async () => {
+  const now = new Date(2026, 11, 8, 9, 0).getTime()
+  const { a } = setup(now)
+  await seed(a, { day: '2026-12-07' })
+  const failing: Ctx = {
+    ...a, config: { ...cfg, progression: true },
+    storage: { ...a.storage, readHistory: async () => { throw new Error('read failed') } },
+  }
+  await onPrompt(failing)
+  const s = await a.storage.loadState(cfg)
+  expect(s.day).toBe('2026-12-08')
+  expect(s.lastProgressionDay).toBe(null)
+  expect(s.progress).toEqual({})
+})
+
+test('old state files without summaryDueFor parse as null', async () => {
+  const { fs, a } = setup()
+  const { summaryDueFor: _drop, ...old } = { ...emptyState(today) }
+  fs.files.set('/home/u/.claude-workout/state.json', JSON.stringify(old))
+  expect((await a.storage.loadState(cfg)).summaryDueFor).toBe(null)
 })

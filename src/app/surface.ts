@@ -22,34 +22,41 @@ function progressionDue(state: State, today: string, config: Config, plan: Plan)
 }
 
 /**
- * Pure. Builds the state for a new day from the previous one. `offerSummaryFor`
- * is the previous active day (not literally "yesterday"). Returns the state
- * unchanged (offerSummaryFor null) if it is already `today`.
+ * Pure. Builds the state for a new day from the previous one. `summaryDueFor`
+ * is set to the previous active day (not literally "yesterday"); only onPrompt
+ * consumes it. `fetched` says whether `events` was read successfully: progression
+ * is skipped (and lastProgressionDay left alone) when it was not.
+ * Returns the state unchanged if it is already `today`.
  */
 export function rollState(
-  state: State, today: string, ctx: { config: Config; plan: Plan; events: HistoryEvent[] },
-): { state: State; offerSummaryFor: string | null } {
-  if (state.day === today) return { state, offerSummaryFor: null }
+  state: State, today: string, ctx: { config: Config; plan: Plan; events: HistoryEvent[]; fetched: boolean },
+): { state: State } {
+  if (state.day === today) return { state }
   const next: State = {
     ...emptyState(today),
     progress: { ...state.progress },
     lastDoneAt: { ...state.lastDoneAt },
     lastProgressionDay: state.lastProgressionDay,
-    summaryOfferedFor: state.day,
+    summaryOfferedFor: state.summaryOfferedFor,
+    summaryDueFor: state.day,
   }
-  if (progressionDue(state, today, ctx.config, ctx.plan)) {
+  if (ctx.fetched && progressionDue(state, today, ctx.config, ctx.plan)) {
     Object.assign(next.progress, progressionUpdates(ctx.events, today, ctx.plan, state))
     next.lastProgressionDay = today
   }
-  return { state: next, offerSummaryFor: state.day }
+  return { state: next }
 }
 
 /** Reads history (outside the CAS fn) only when a rollover with progression is likely. */
-async function prefetchEvents(ctx: Ctx, today: string): Promise<HistoryEvent[]> {
-  const s = await ctx.storage.loadState(ctx.config)
-  if (s.day === today || !progressionDue(s, today, ctx.config, ctx.plan)) return []
-  const since = dayKey(dayStart(today, 0) - 7 * DAY_MS + 12 * 3_600_000, 0)
-  return ctx.storage.readHistory(since)
+async function prefetchEvents(ctx: Ctx, today: string): Promise<{ events: HistoryEvent[]; fetched: boolean }> {
+  try {
+    const s = await ctx.storage.loadState(ctx.config)
+    if (s.day === today || !progressionDue(s, today, ctx.config, ctx.plan)) return { events: [], fetched: true }
+    const since = dayKey(dayStart(today, 0) - 7 * DAY_MS + 12 * 3_600_000, 0)
+    return { events: await ctx.storage.readHistory(since), fetched: true }
+  } catch {
+    return { events: [], fetched: false }
+  }
 }
 
 export type Step<T> = (s: State, log: (e: Omit<HistoryEvent, 't' | 'day'>) => void) => { state: State; value: T } | null
@@ -60,22 +67,22 @@ export type Step<T> = (s: State, log: (e: Omit<HistoryEvent, 't' | 'day'>) => vo
  */
 export async function transact<T>(
   ctx: Ctx, fallback: T, step: Step<T>,
-): Promise<{ value: T; offerSummaryFor: string | null }> {
+): Promise<T> {
   const today = dayKey(ctx.now, ctx.config.dayStartsAtHour)
-  const events = await prefetchEvents(ctx, today)
+  const { events, fetched } = await prefetchEvents(ctx, today)
   const out = await ctx.storage.mutateState(ctx.config, (cur) => {
-    const rolled = rollState(cur, today, { config: ctx.config, plan: ctx.plan, events })
+    const rolled = rollState(cur, today, { config: ctx.config, plan: ctx.plan, events, fetched })
     const log: HistoryEvent[] = []
     const r = step(rolled.state, (e) => log.push({ ...e, t: ctx.now, day: today }))
     if (r === null) {
       if (rolled.state === cur) return null
-      return { state: rolled.state, result: { value: fallback, offerSummaryFor: rolled.offerSummaryFor, log: [] as HistoryEvent[] } }
+      return { state: rolled.state, result: { value: fallback, log: [] as HistoryEvent[] } }
     }
-    return { state: r.state, result: { value: r.value, offerSummaryFor: rolled.offerSummaryFor, log } }
+    return { state: r.state, result: { value: r.value, log } }
   })
-  if (out === null) return { value: fallback, offerSummaryFor: null }
+  if (out === null) return fallback
   await ctx.storage.appendHistory(out.log)
-  return { value: out.value, offerSummaryFor: out.offerSummaryFor }
+  return out.value
 }
 
 export function makePending(
@@ -109,5 +116,5 @@ export async function trySurface(ctx: Ctx, trigger: 'prompt' | 'long-task'): Pro
     const out = surfaceStep(ctx, s, trigger, log)
     return out === null ? null : { state: out.state, value: out.pending }
   })
-  return r.value
+  return r
 }

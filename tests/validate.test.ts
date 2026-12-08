@@ -141,7 +141,7 @@ test('emptyState has the right shape', () => {
     version: 1, day: '2026-12-08', pending: null, lastResolvedAt: null, promptsSinceLast: 0,
     resolvedToday: 0, doneByGroup: {}, lastGroup: null, lastDoneAt: {}, progress: {},
     lastProgressionDay: null, water: { count: 0, lastAt: null, remindedAt: null },
-    pausedDay: null, summaryOfferedFor: null, usageLoggedDay: null,
+    pausedDay: null, summaryOfferedFor: null, summaryDueFor: null, usageLoggedDay: null,
   })
 })
 

@@ -13,9 +13,8 @@ const actionable = (s: State, exerciseId: string, now: number): Pending | null =
 }
 
 /** Roll the day if needed (no other change). */
-export async function rollover(ctx: Ctx): Promise<{ offerSummaryFor: string | null }> {
-  const r = await transact<null>(ctx, null, () => null)
-  return { offerSummaryFor: r.offerSummaryFor }
+export async function rollover(ctx: Ctx): Promise<void> {
+  await transact<null>(ctx, null, () => null)
 }
 
 export async function done(ctx: Ctx, exerciseId: string): Promise<boolean> {
@@ -37,7 +36,7 @@ export async function done(ctx: Ctx, exerciseId: string): Promise<boolean> {
         pending: null,
       },
     }
-  })).value
+  }))
 }
 
 export async function skip(ctx: Ctx, exerciseId: string): Promise<boolean> {
@@ -52,7 +51,7 @@ export async function skip(ctx: Ctx, exerciseId: string): Promise<boolean> {
     const next = surfaceStep(ctx, probe, 'prompt', log, [p.group])
     const after: State = { ...(next?.state ?? probe), lastResolvedAt: now, promptsSinceLast: 0 }
     return { value: true, state: after }
-  })).value
+  }))
 }
 
 export async function snooze(ctx: Ctx, exerciseId: string): Promise<boolean> {
@@ -62,7 +61,7 @@ export async function snooze(ctx: Ctx, exerciseId: string): Promise<boolean> {
     if (p === null) return null
     log({ action: 'snooze', exerciseId, group: p.group, amount: p.amount, unit: p.unit })
     return { value: true, state: { ...s, pending: { ...p, snoozedUntil: now + config.snoozeMinutes * 60_000 } } }
-  })).value
+  }))
 }
 
 export async function drinkWater(ctx: Ctx): Promise<boolean> {
@@ -70,7 +69,7 @@ export async function drinkWater(ctx: Ctx): Promise<boolean> {
   return (await transact(ctx, false, (s, log) => {
     log({ action: 'water' })
     return { value: true, state: { ...s, water: { ...s.water, count: s.water.count + 1, lastAt: now } } }
-  })).value
+  }))
 }
 
 export async function pause(ctx: Ctx): Promise<boolean> {
@@ -78,31 +77,38 @@ export async function pause(ctx: Ctx): Promise<boolean> {
     if (s.pausedDay === s.day) return null
     log({ action: 'pause' })
     return { value: true, state: { ...s, pausedDay: s.day } }
-  })).value
+  }))
 }
 
 export async function resume(ctx: Ctx): Promise<boolean> {
   return (await transact(ctx, false, (s) => {
     if (s.pausedDay === null) return null
     return { value: true, state: { ...s, pausedDay: null } }
-  })).value
+  }))
 }
 
 export async function onPrompt(
   ctx: Ctx,
 ): Promise<{ surfaced: Pending | null; waterDue: boolean; offerSummaryFor: string | null }> {
-  const r = await transact<{ surfaced: Pending | null; waterDue: boolean }>(
-    ctx, { surfaced: null, waterDue: false },
+  return transact<{ surfaced: Pending | null; waterDue: boolean; offerSummaryFor: string | null }>(
+    ctx, { surfaced: null, waterDue: false, offerSummaryFor: null },
     (s, log) => {
       let st: State = { ...s, promptsSinceLast: s.promptsSinceLast + 1 }
+      let offerSummaryFor: string | null = null
+      if (st.summaryDueFor !== null) {
+        if (st.summaryDueFor !== st.summaryOfferedFor) {
+          offerSummaryFor = st.summaryDueFor
+          st = { ...st, summaryOfferedFor: st.summaryDueFor }
+        }
+        st = { ...st, summaryDueFor: null }
+      }
       if (st.usageLoggedDay !== st.day) {
         st = { ...st, usageLoggedDay: st.day }
         log({ action: 'usage' })
       }
       const out = surfaceStep(ctx, st, 'prompt', log)
       if (out !== null) st = out.state
-      return { state: st, value: { surfaced: out?.pending ?? null, waterDue: isWaterDue(ctx.config, st, ctx.now) } }
+      return { state: st, value: { surfaced: out?.pending ?? null, waterDue: isWaterDue(ctx.config, st, ctx.now), offerSummaryFor } }
     },
   )
-  return { ...r.value, offerSummaryFor: r.offerSummaryFor }
 }

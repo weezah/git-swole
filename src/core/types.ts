@@ -25,7 +25,7 @@ export type State = { version: 1; day: string; pending: Pending | null
   doneByGroup: Partial<Record<Group, number>>; lastGroup: Group | null
   lastDoneAt: Record<string, number>; progress: Record<string, number> /* exerciseId → current amount */
   lastProgressionDay: string | null; water: { count: number; lastAt: number | null; remindedAt: number | null }
-  pausedDay: string | null; summaryOfferedFor: string | null; usageLoggedDay: string | null }
+  pausedDay: string | null; summaryOfferedFor: string | null; summaryDueFor: string | null; usageLoggedDay: string | null }
 export type HistoryAction = 'shown' | 'done' | 'skip' | 'snooze' | 'water' | 'pause' | 'usage'
 export type HistoryEvent = { t: number; day: string; action: HistoryAction
   exerciseId?: string; group?: Group; amount?: number; unit?: Unit }

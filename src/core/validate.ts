@@ -185,7 +185,7 @@ export function emptyState(day: string): State {
     version: 1, day, pending: null, lastResolvedAt: null, promptsSinceLast: 0,
     resolvedToday: 0, doneByGroup: {}, lastGroup: null, lastDoneAt: {}, progress: {},
     lastProgressionDay: null, water: { count: 0, lastAt: null, remindedAt: null },
-    pausedDay: null, summaryOfferedFor: null, usageLoggedDay: null,
+    pausedDay: null, summaryOfferedFor: null, summaryDueFor: null, usageLoggedDay: null,
   }
 }
 
@@ -214,6 +214,6 @@ export function parseState(input: unknown, day: string): State {
     && numMap(input.lastDoneAt, () => true) && numMap(input.progress, () => true)
     && nullOr(input.lastProgressionDay, isStr)
     && isRec(w) && isCount(w.count) && nullOr(w.lastAt, isNum) && nullOr(w.remindedAt, isNum)
-    && nullOr(input.pausedDay, isStr) && nullOr(input.summaryOfferedFor, isStr) && nullOr(input.usageLoggedDay, isStr)
-  return ok ? (input as unknown as State) : emptyState(day)
+    && nullOr(input.pausedDay, isStr) && nullOr(input.summaryOfferedFor, isStr) && (input.summaryDueFor === undefined || nullOr(input.summaryDueFor, isStr)) && nullOr(input.usageLoggedDay, isStr)
+  return ok ? ({ ...input, summaryDueFor: input.summaryDueFor ?? null } as unknown as State) : emptyState(day)
 }

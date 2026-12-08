@@ -118,5 +118,7 @@ async function configText($: Dollar): Promise<string> {
     '```',
     '',
     'Edit the file — changes apply on your next prompt.',
+    '- goal, level or limits: a premade plan is rebuilt to match; a level change resets progression.',
+    "- a custom plan keeps its exercises and uses your level; if it doesn't fit your limits you'll see a notice (run /workout setup).",
   ].join('\n')
 }

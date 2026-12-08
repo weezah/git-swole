@@ -4,7 +4,7 @@ import { pickNext } from '../core/scheduler'
 import { amountFor } from '../core/plans'
 import { progressionUpdates } from '../core/stats'
 import { emptyState, UNIT_BOUNDS } from '../core/validate'
-import type { Config, Group, HistoryEvent, Pending, Plan, State } from '../core/types'
+import type { Config, Group, HistoryEvent, Level, Pending, Plan, State } from '../core/types'
 import type { Storage } from '../io/storage'
 
 export type Ctx = { storage: Storage; config: Config; plan: Plan; now: number }
@@ -71,6 +71,16 @@ async function prefetchEvents(ctx: Ctx, today: string): Promise<{ events: Histor
   }
 }
 
+/**
+ * Progress is earned at one level: when config.level differs from the level it was earned at,
+ * it resets (before any progression step, so that one starts from the new level's base).
+ * A state from before progressLevel existed (null) adopts config.level and keeps its progress.
+ */
+function matchLevel(s: State, level: Level): State {
+  if (s.progressLevel === level) return s
+  return { ...s, progressLevel: level, progress: s.progressLevel === null ? s.progress : {} }
+}
+
 export type Step<T> = (s: State, log: (e: Omit<HistoryEvent, 't' | 'day'>) => void) => { state: State; value: T } | null
 
 /**
@@ -83,7 +93,8 @@ export async function transact<T>(
   const today = dayKey(ctx.now, ctx.config.dayStartsAtHour)
   const { events, fetched } = await prefetchEvents(ctx, today)
   const out = await ctx.storage.mutateState(ctx.config, (cur) => {
-    const rolled = rollState(cur, today, { config: ctx.config, plan: ctx.plan, events, fetched })
+    const leveled = matchLevel(cur, ctx.config.level)
+    const rolled = rollState(leveled, today, { config: ctx.config, plan: ctx.plan, events, fetched })
     const log: HistoryEvent[] = []
     const r = step(rolled.state, (e) => log.push({ ...e, t: ctx.now, day: today }))
     if (r === null) {

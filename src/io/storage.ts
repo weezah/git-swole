@@ -13,13 +13,20 @@ export type Storage = {
   loadState(config: Config): Promise<State>
   mutateState<T>(config: Config, fn: (s: State) => { state: State; result: T } | null): Promise<T | null>
   appendHistory(events: HistoryEvent[]): Promise<void>
-  readHistory(sinceDay?: string): Promise<HistoryEvent[]>
+  /** Lenient by default (any failure reads as no history). `strict`: only a missing file is empty; other failures throw. */
+  readHistory(sinceDay?: string, opts?: { strict?: boolean }): Promise<HistoryEvent[]>
   stateVersion(): Promise<number>
   isFirstRun(): Promise<boolean>
 }
 
 const MAX_ATTEMPTS = 5
 const PLAN_NOTICE = 'plan.json was invalid — using the premade plan'
+const CUSTOM_LIMITS_NOTICE = "Your custom plan doesn't fit your limits — run /workout setup"
+
+const sameIds = (a: Plan, b: Plan): boolean => {
+  const ids = new Set(a.exercises.map((e) => e.id))
+  return ids.size === b.exercises.length && b.exercises.every((e) => ids.has(e.id))
+}
 
 function isMissing(e: unknown): boolean {
   if (typeof e !== 'object' || e === null) return false
@@ -114,16 +121,32 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
       return j.ok ? validateConfig(j.value) : defaultConfig()
     },
     async saveConfig(c) { await fs.write(path('config.json'), JSON.stringify(c, null, 2)) },
+    /**
+     * config.json is the authority for goal, level and limits:
+     * - a premade plan that no longer matches them is rebuilt and saved;
+     * - a custom plan is kept, its amounts use config.level (the file's level is ignored at
+     *   runtime), and if it breaks config.limits it is still used, with a notice.
+     */
     async loadPlan(config) {
       const premade = () => premadePlan(config.goal, config.level, config.limits)
       const text = await readOrNull(path('plan.json'))
       if (text === null) return { plan: premade(), notice: null }
       const j = parseJson(text)
-      if (j.ok) {
-        const v = validatePlan(j.value, config.limits)
-        if (v.ok) return { plan: v.plan, notice: null }
+      // Shape and bounds first; limits are judged below, per source.
+      const v = j.ok ? validatePlan(j.value, []) : null
+      if (v === null || !v.ok) return { plan: premade(), notice: PLAN_NOTICE }
+      const plan = v.plan
+      if (plan.source === 'premade') {
+        // A premade plan has no limits field: its exercise list is what the limits produced.
+        const fresh = premade()
+        if (plan.goal === config.goal && plan.level === config.level && sameIds(plan, fresh)) {
+          return { plan, notice: null }
+        }
+        try { await fs.write(path('plan.json'), JSON.stringify(fresh, null, 2)) } catch { /* used anyway; retried next load */ }
+        return { plan: fresh, notice: null }
       }
-      return { plan: premade(), notice: PLAN_NOTICE }
+      const fits = validatePlan(plan, config.limits).ok
+      return { plan: { ...plan, level: config.level }, notice: fits ? null : CUSTOM_LIMITS_NOTICE }
     },
     async savePlan(p) { await fs.write(path('plan.json'), JSON.stringify(p, null, 2)) },
     loadState,
@@ -155,9 +178,12 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
         }))
       }
     },
-    async readHistory(sinceDay) {
+    async readHistory(sinceDay, opts) {
+      const strict = opts?.strict === true
+      // Lenient: any failure is "nothing there". Strict: only a missing file/dir is.
+      const tolerate = (e: unknown): void => { if (strict && !isMissing(e)) throw e }
       let names: string[]
-      try { names = (await fs.list(dir)).map((f) => f.name) } catch { names = [] }
+      try { names = (await fs.list(dir)).map((f) => f.name) } catch (e) { tolerate(e); names = [] }
       const since = sinceDay === undefined ? undefined : monthOf(sinceDay)
       const months = names
         .map((n) => HISTORY_RE.exec(n)?.[1])
@@ -165,8 +191,8 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
         .sort()
       const out: HistoryEvent[] = []
       for (const m of months) {
-        const text = await readOrNull(path(historyName(m)))
-        if (text === null) continue
+        let text: string
+        try { text = await fs.read(path(historyName(m))) } catch (e) { tolerate(e); continue }
         for (const line of text.split('\n')) {
           if (line.trim() === '') continue
           const j = parseJson(line)

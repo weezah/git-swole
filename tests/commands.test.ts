@@ -210,6 +210,9 @@ test('config shows path, json and the edit hint', async ($, on) => {
   expect(t).toContain('```json')
   expect(t).toContain(JSON.stringify(cfg, null, 2))
   expect(t).toContain('Edit the file — changes apply on your next prompt.')
+  expect(t).toContain('goal, level or limits: a premade plan is rebuilt to match')
+  expect(t).toContain('a level change resets progression')
+  expect(t).toContain("a custom plan keeps its exercises and uses your level; if it doesn't fit your limits you'll see a notice (run /workout setup)")
 })
 
 test('unknown subcommand lists every subcommand', async ($, on) => {

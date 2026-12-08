@@ -277,3 +277,29 @@ test('rollState records what progression changed, for the summary of the day rol
     { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
   expect(kept.state.lastProgression).toEqual(on.state.lastProgression)
 })
+
+test('a config.level change resets progress in the same write; same level keeps it', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, progress: { x: 12 }, progressLevel: 'beginner' })
+  await drinkWater(a)
+  expect((await a.storage.loadState(cfg)).progress).toEqual({ x: 12 })
+  const adv: Ctx = { ...a, config: { ...cfg, level: 'advanced' } }
+  await drinkWater(adv)
+  const s = await a.storage.loadState(cfg)
+  expect(s.progress).toEqual({})
+  expect(s.progressLevel).toBe('advanced')
+  expect(s.water.count).toBe(2)
+  // a no-op step still writes the reset
+  await seed(a, { day: today, progress: { x: 12 }, progressLevel: 'beginner' })
+  await done(adv, 'nothing-pending')
+  expect((await a.storage.loadState(cfg)).progress).toEqual({})
+})
+
+test('state from before progressLevel existed adopts config.level without losing progress', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, progress: { x: 12 }, progressLevel: null })
+  await drinkWater(a)
+  const s = await a.storage.loadState(cfg)
+  expect(s.progress).toEqual({ x: 12 })
+  expect(s.progressLevel).toBe(cfg.level)
+})

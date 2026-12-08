@@ -172,7 +172,7 @@ async function commit($: Dollar, f: Form, plan: Plan | 'keep'): Promise<void> {
     await st.saveConfig(config)
     await st.savePlan(toSave)
     if (!firstRun && prev.level !== config.level) {
-      await st.mutateState(config, (s) => ({ state: { ...s, progress: {} }, result: null }))
+      await st.mutateState(config, (s) => ({ state: { ...s, progress: {}, progressLevel: config.level }, result: null }))
     }
     await update($, onboarding, () => null)
     await safeRefresh($)

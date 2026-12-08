@@ -165,3 +165,64 @@ test('memoryFs seeded files have a consistent version', async () => {
   expect(await s.mutateState(cfg, (st) => ({ state: { ...st, resolvedToday: 3 }, result: 'ok' }))).toBe('ok')
   expect((await s.loadState(cfg)).resolvedToday).toBe(3)
 })
+
+// ---------- config.json edits reach the plan (item: level/goal/limits edits) ----------
+
+const planPath = `${HOME}/.claude-workout/plan.json`
+const CUSTOM_NOTICE = "Your custom plan doesn't fit your limits — run /workout setup"
+
+test('premade plan follows config goal, level and limits edits, and is saved', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  await s.savePlan(premadePlan('general-fitness', 'beginner', []))
+  for (const edit of [
+    { goal: 'build-muscle' as const }, { level: 'advanced' as const }, { limits: ['no-floor' as const] },
+  ]) {
+    const c = { ...cfg, ...edit }
+    const r = await s.loadPlan(c)
+    expect(r).toEqual({ plan: premadePlan(c.goal, c.level, c.limits), notice: null })
+    expect(JSON.parse(fs.files.get(planPath)!)).toEqual(premadePlan(c.goal, c.level, c.limits))
+    await s.savePlan(premadePlan('general-fitness', 'beginner', []))
+  }
+  // matching config: no rewrite
+  const v = fs.versions.get(planPath)
+  expect((await s.loadPlan(cfg)).notice).toBe(null)
+  expect(fs.versions.get(planPath)).toBe(v)
+})
+
+test('custom plan: amounts use config.level (file keeps its level); limits it breaks give a notice', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  const custom = { ...premadePlan('build-muscle', 'beginner', []), source: 'custom' as const }
+  await s.savePlan(custom)
+  const r = await s.loadPlan({ ...cfg, goal: 'build-muscle', level: 'advanced' })
+  expect(r.notice).toBe(null)
+  expect(r.plan.level).toBe('advanced')
+  expect(r.plan.exercises).toEqual(custom.exercises)
+  expect(JSON.parse(fs.files.get(planPath)!).level).toBe('beginner')
+  // limits the plan does not fit: kept, with a notice
+  const lim = await s.loadPlan({ ...cfg, goal: 'build-muscle', limits: ['no-floor'] })
+  expect(lim.plan.source).toBe('custom')
+  expect(lim.plan.exercises).toEqual(custom.exercises)
+  expect(lim.notice).toBe(CUSTOM_NOTICE)
+})
+
+// ---------- strict history reads ----------
+
+test('readHistory strict: only a missing file/dir is empty; any other failure throws', async () => {
+  const fs = memoryFs()
+  const s = createStorage(fs, HOME, clock)
+  expect(await s.readHistory(undefined, { strict: true })).toEqual([]) // no dir yet: ENOENT
+  fs.files.set(`${s.dir}/history-2026-12.jsonl`, JSON.stringify(ev(1, '2026-12-01')) + '\n')
+  expect((await s.readHistory(undefined, { strict: true })).length).toBe(1)
+  const eio = () => Promise.reject(Object.assign(new Error('read failed: EIO'), { code: 'EIO' }))
+  const realRead = fs.read, realList = fs.list
+  fs.read = eio
+  await expect(s.readHistory(undefined, { strict: true })).rejects.toThrow('EIO')
+  expect(await s.readHistory()).toEqual([]) // lenient
+  fs.read = realRead
+  fs.list = eio
+  await expect(s.readHistory('2026-12-01', { strict: true })).rejects.toThrow('EIO')
+  expect(await s.readHistory()).toEqual([])
+  fs.list = realList
+})

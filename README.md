@@ -87,3 +87,7 @@ If the pane is hidden you get a short message instead. Open the pane with `ctrl+
 ## More
 
 Pacing modes, file formats, editing your plan by hand, development and testing: see [docs/reference.md](docs/reference.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

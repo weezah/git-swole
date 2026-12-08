@@ -100,7 +100,7 @@ test('registers the single swole command', async ($, on) => {
   const { registered } = await setup($, on)
   expect(registered.length).toBe(1)
   expect(registered[0].name).toBe('swole')
-  expect(registered[0].argumentHint).toBe('[today|history|water|pause|resume|setup|config|done|skip|snooze]')
+  expect(registered[0].argumentHint).toBe('[today|history|water|pause|resume|setup|config|done|skip|snooze|next]')
   expect(registered[0].description).toContain('Swole breaks')
 })
 
@@ -190,6 +190,40 @@ test('done records the set and refreshes the pane', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /1 \/ 8/ })).toBeTruthy()
 })
 
+test('next surfaces a set now, ignoring the timer and the daily cap', async ($, on) => {
+  // not due (just resolved) and already at the cap
+  const a = await setup($, on, { patch: () => ({ resolvedToday: 8 }) })
+  const t = await run($, a.clock, 'next')
+  expect(t).toContain('Insatiable.')
+  const s = await a.storage.loadState(a.cfg)
+  expect(s.pending).not.toBe(null)
+  expect(t).toContain(String(s.pending!.amount))
+  const events = await a.storage.readHistory(TODAY)
+  expect(events.filter((e) => e.action === 'shown').length).toBe(1)
+  expect(await run($, a.clock, 'done')).toContain('done. Light weight')
+  expect((await a.storage.loadState(a.cfg)).resolvedToday).toBe(9)
+})
+
+test('next keeps a showing set and brings a snoozed one back', async ($, on) => {
+  const a = await setup($, on, { patch: () => pending() })
+  expect(await run($, a.clock, 'next')).toContain('12 Push-ups is still up')
+  expect(await run($, a.clock, 'snooze')).toContain('Snoozed')
+  expect(await run($, a.clock, 'next')).toContain('Rest over. 12 Push-ups')
+  const s = await a.storage.loadState(a.cfg)
+  expect(s.pending?.exerciseId).toBe('pushup')
+  expect(s.pending?.snoozedUntil).toBe(null)
+})
+
+test('next ends a pause so the set shows in the pane', async ($, on) => {
+  const a = await setup($, on)
+  await run($, a.clock, 'pause')
+  expect(await run($, a.clock, 'next')).toContain('Rest day cancelled. Insatiable.')
+  const s = await a.storage.loadState(a.cfg)
+  expect(s.pausedDay).toBe(null)
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ type: 'Button', key: 'done' })).toBeTruthy()
+})
+
 test('skip replies and records', async ($, on) => {
   const a = await setup($, on, { patch: () => pending() })
   expect(await run($, a.clock, 'skip')).toContain('Skipped Push-ups')
@@ -225,7 +259,7 @@ test('config shows path, json and the edit hint', async ($, on) => {
 test('unknown subcommand lists every subcommand', async ($, on) => {
   const { clock } = await setup($, on)
   const t = await run($, clock, 'dance')
-  for (const w of ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze']) {
+  for (const w of ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next']) {
     expect(t).toContain(w)
   }
 })

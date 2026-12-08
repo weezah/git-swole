@@ -1,6 +1,6 @@
 import { isWaterDue } from '../core/pacing'
 import type { Pending, State } from '../core/types'
-import { surfaceStep, transact, trySurface } from './surface'
+import { makePending, surfaceStep, transact, trySurface } from './surface'
 import type { Ctx } from './surface'
 
 export { trySurface, rollState } from './surface'
@@ -68,6 +68,33 @@ export async function snooze(ctx: Ctx, exerciseId: string): Promise<boolean> {
     log({ action: 'snooze', exerciseId, group: p.group, amount: p.amount, unit: p.unit })
     return { value: true, state: { ...s, pending: { ...p, snoozedUntil: now + config.snoozeMinutes * 60_000 } } }
   }))
+}
+
+export type NextResult =
+  | { kind: 'pending' | 'unsnoozed' | 'new'; pending: Pending; resumed: boolean }
+  | { kind: 'none' }
+
+/**
+ * "I want more": bring up a set now, ignoring pacing and the daily cap.
+ * A showing set is kept, a snoozed one comes back early, otherwise a new one is picked.
+ * Asking for a set ends a pause (the pane hides sets while paused).
+ */
+export async function next(ctx: Ctx): Promise<NextResult> {
+  const { now } = ctx
+  return transact<NextResult>(ctx, { kind: 'none' }, (s0, log) => {
+    const resumed = s0.pausedDay === s0.day
+    const s: State = resumed ? { ...s0, pausedDay: null } : s0
+    const p = s.pending
+    if (p !== null && (p.snoozedUntil === null || p.snoozedUntil <= now)) return { value: { kind: 'pending', pending: p, resumed }, state: s }
+    if (p !== null) {
+      const back = { ...p, snoozedUntil: null }
+      return { value: { kind: 'unsnoozed', pending: back, resumed }, state: { ...s, pending: back } }
+    }
+    const fresh = makePending(ctx, s)
+    if (fresh === null) return null
+    log({ action: 'shown', exerciseId: fresh.exerciseId, group: fresh.group, amount: fresh.amount, unit: fresh.unit })
+    return { value: { kind: 'new', pending: fresh, resumed }, state: { ...s, pending: fresh } }
+  })
 }
 
 export async function drinkWater(ctx: Ctx): Promise<boolean> {

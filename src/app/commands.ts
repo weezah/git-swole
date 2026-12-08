@@ -2,17 +2,17 @@ import { dayKey } from '../core/day'
 import { capFor } from '../core/pacing'
 import { shiftDay } from '../core/stats'
 import { dayReport, historyMarkdown, reportSince } from '../ui/text'
-import { done, drinkWater, pause, resume, rollover, skip, snooze } from './actions'
+import { done, drinkWater, next, pause, resume, rollover, skip, snooze } from './actions'
 import type { Ctx } from './actions'
 import { buildSnapshot, failure, getStorage, makeCtx, nowOf, safeRefresh } from './session'
 import { startOnboarding } from './onboarding'
 import type { Dollar } from './session'
 
-export const SUBCOMMANDS = ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze'] as const
+export const SUBCOMMANDS = ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next'] as const
 
 export const COMMAND = {
   name: 'swole',
-  description: 'Swole breaks, bro: today, history, pause, resume, setup, config, done, skip, snooze, water',
+  description: 'Swole breaks, bro: today, history, pause, resume, setup, config, done, skip, snooze, next, water',
   argumentHint: `[${SUBCOMMANDS.join('|')}]`,
 }
 
@@ -30,6 +30,7 @@ const USAGE = [
   '  done         mark the current set done (light weight)',
   '  skip         skip the current set (leg day energy)',
   '  snooze       snooze the current set (rest between sets)',
+  '  next         give me another set now (ignores the timer and the daily cap)',
 ].join('\n')
 
 const label = (amount: number, unit: string) => `${amount}${unit === 'seconds' ? ' s' : ''}`
@@ -43,6 +44,7 @@ export async function runCommand($: Dollar, rawArgs: string): Promise<CommandRes
       case 'today': return { text: await todayText($) }
       case 'history': return { text: await historyText($, parts[1]) }
       case 'done': case 'skip': case 'snooze': return { text: await resolvePending($, sub) }
+      case 'next': return { text: await nextText($) }
       case 'water': return { text: await water($) }
       case 'pause': await actAndRefresh($, pause); return { text: 'Paused for the rest of today. Rest is when the gains happen, bro.' }
       case 'resume': await actAndRefresh($, resume); return { text: 'Resumed. Back to the grind, bro. We go again.' }
@@ -97,6 +99,19 @@ async function resolvePending($: Dollar, sub: 'done' | 'skip' | 'snooze'): Promi
   if (sub === 'done') return `✓ ${label(p.amount, p.unit)} ${name} done. Light weight, baby!`
   if (sub === 'skip') return `Skipped ${name}. Skipping is a choice, bro. A weak one.`
   return `Snoozed ${name} for ${ctx.config.snoozeMinutes} min. Rest between sets, bro.`
+}
+
+async function nextText($: Dollar): Promise<string> {
+  const { ctx } = await makeCtx($)
+  const r = await next(ctx)
+  await safeRefresh($)
+  if (r.kind === 'none') return 'No exercises match your limits, bro. Run /swole setup.'
+  const p = r.pending
+  const pre = r.resumed ? 'Rest day cancelled. ' : ''
+  const set = `${label(p.amount, p.unit)} ${ctx.plan.exercises.find((x) => x.id === p.exerciseId)?.name ?? p.exerciseId}`
+  if (r.kind === 'pending') return `${pre}Finish what you started, bro: ${set} is still up. /swole done when it's done.`
+  if (r.kind === 'unsnoozed') return `${pre}Rest over. ${set}, back on the bar. /swole done when it's done.`
+  return `${pre}Insatiable. ${set}, bro. /swole done when it's done.`
 }
 
 async function water($: Dollar): Promise<string> {

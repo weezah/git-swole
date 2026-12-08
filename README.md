@@ -50,8 +50,9 @@ Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups.
 | `done` | mark the current set done |
 | `skip` | skip the current set |
 | `snooze` | snooze the current set |
+| `next` | give me another set now, ignoring the timer and the daily cap; ends a pause |
 
-`done`, `skip` and `snooze` reply "Nothing pending, bro. Go hydrate." if no set is showing. `done` and `skip` also work on a snoozed set (finish it early); `snooze` on a snoozed set replies "Already snoozed, bro...".
+`done`, `skip` and `snooze` reply "Nothing pending, bro. Go hydrate." if no set is showing. `done` and `skip` also work on a snoozed set (finish it early); `snooze` on a snoozed set replies "Already snoozed, bro...". `next` keeps a set that is already showing, brings a snoozed set back early, and otherwise picks a new one (sets past the daily cap still count in your totals).
 
 ## Daily summary
 

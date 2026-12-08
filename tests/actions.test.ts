@@ -54,13 +54,26 @@ test('concurrent done counts once', async () => {
   expect((await events(a)).filter((e) => e.action === 'done').length).toBe(1)
 })
 
-test('done on a non-matching or snoozed pending is a no-op', async () => {
+test('done on a non-matching pending is a no-op; a snoozed set can be done early', async () => {
   const { a } = setup()
   await seed(a, { day: today, pending: pendingOf('x') })
   expect(await done(a, 'other')).toBe(false)
   await snooze(a, 'x')
-  expect(await done(a, 'x')).toBe(false)
-  expect((await a.storage.loadState(cfg)).resolvedToday).toBe(0)
+  expect(await snooze(a, 'x')).toBe(false) // already snoozed
+  expect(await done(a, 'x')).toBe(true)
+  const s = await a.storage.loadState(cfg)
+  expect(s.resolvedToday).toBe(1)
+  expect(s.pending).toBe(null)
+})
+
+test('a snoozed set can be skipped early', async () => {
+  const { a } = setup()
+  await seed(a, { day: today, pending: pendingOf('x'), lastResolvedAt: NOW - 1000 })
+  await snooze(a, 'x')
+  expect(await skip(a, 'x')).toBe(true)
+  const s = await a.storage.loadState(cfg)
+  expect(s.pending).toBe(null)
+  expect((await events(a)).map((e) => e.action)).toEqual(['snooze', 'skip'])
 })
 
 test('only one tab surfaces', async () => {

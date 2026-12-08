@@ -170,8 +170,14 @@ test('done / skip / snooze act on the pending set', async ($, on) => {
   expect(await run($, a.clock, 'snooze')).toBe('Snoozed Push-ups for 10 min')
   expect((await a.storage.loadState(a.cfg)).pending?.snoozedUntil).toBe(NOW + 10 * MIN)
   expect(await run($, a.clock, 'snooze')).toBe('Already snoozed')
-  expect(await run($, a.clock, 'done')).toBe('Nothing pending')
+  expect(await run($, a.clock, 'done')).toBe('✓ 12 Push-ups done') // a snoozed set can be done early
   expect(await run($, a.clock, 'skip')).toBe('Nothing pending')
+})
+
+test('skip works on a snoozed set', async ($, on) => {
+  const a = await setup($, on, { patch: () => pending(SNOOZED) })
+  expect(await run($, a.clock, 'skip')).toBe('Skipped Push-ups')
+  expect((await a.storage.loadState(a.cfg)).pending).toBe(null)
 })
 
 test('done records the set and refreshes the pane', async ($, on) => {

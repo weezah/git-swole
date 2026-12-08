@@ -87,8 +87,8 @@ async function resolvePending($: Dollar, sub: 'done' | 'skip' | 'snooze'): Promi
   await rollover(ctx)
   const p = (await ctx.storage.loadState(ctx.config)).pending
   if (p === null) return 'Nothing pending'
-  const snoozed = p.snoozedUntil !== null && p.snoozedUntil > ctx.now
-  if (snoozed) return sub === 'snooze' ? 'Already snoozed' : 'Nothing pending'
+  // done and skip also work on a snoozed set (finish it early); snooze does not stack.
+  if (sub === 'snooze' && p.snoozedUntil !== null && p.snoozedUntil > ctx.now) return 'Already snoozed'
   const name = ctx.plan.exercises.find((x) => x.id === p.exerciseId)?.name ?? p.exerciseId
   const act = sub === 'done' ? done : sub === 'skip' ? skip : snooze
   const ok = await act(ctx, p.exerciseId)

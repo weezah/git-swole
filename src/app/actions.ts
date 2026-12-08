@@ -6,10 +6,16 @@ import type { Ctx } from './surface'
 export { trySurface, rollState } from './surface'
 export type { Ctx } from './surface'
 
-const actionable = (s: State, exerciseId: string, now: number): Pending | null => {
+/** The pending set if it is `exerciseId` (snoozed or not): done and skip work on a snoozed set too. */
+const matching = (s: State, exerciseId: string): Pending | null => {
   const p = s.pending
-  if (p === null || p.exerciseId !== exerciseId) return null
-  return p.snoozedUntil === null || p.snoozedUntil <= now ? p : null
+  return p === null || p.exerciseId !== exerciseId ? null : p
+}
+
+/** The pending set if it is `exerciseId` and not snoozed right now (what snooze needs). */
+const unsnoozed = (s: State, exerciseId: string, now: number): Pending | null => {
+  const p = matching(s, exerciseId)
+  return p !== null && (p.snoozedUntil === null || p.snoozedUntil <= now) ? p : null
 }
 
 /** Roll the day if needed (no other change). */
@@ -20,7 +26,7 @@ export async function rollover(ctx: Ctx): Promise<void> {
 export async function done(ctx: Ctx, exerciseId: string): Promise<boolean> {
   const { now } = ctx
   return (await transact(ctx, false, (s, log) => {
-    const p = actionable(s, exerciseId, now)
+    const p = matching(s, exerciseId)
     if (p === null) return null
     log({ action: 'done', exerciseId, group: p.group, amount: p.amount, unit: p.unit })
     return {
@@ -42,7 +48,7 @@ export async function done(ctx: Ctx, exerciseId: string): Promise<boolean> {
 export async function skip(ctx: Ctx, exerciseId: string): Promise<boolean> {
   const { now } = ctx
   return (await transact(ctx, false, (s, log) => {
-    const p = actionable(s, exerciseId, now)
+    const p = matching(s, exerciseId)
     if (p === null) return null
     log({ action: 'skip', exerciseId, group: p.group, amount: p.amount, unit: p.unit })
     // Due-ness is judged against the pacing clock as it stood BEFORE this skip
@@ -57,7 +63,7 @@ export async function skip(ctx: Ctx, exerciseId: string): Promise<boolean> {
 export async function snooze(ctx: Ctx, exerciseId: string): Promise<boolean> {
   const { now, config } = ctx
   return (await transact(ctx, false, (s, log) => {
-    const p = actionable(s, exerciseId, now)
+    const p = unsnoozed(s, exerciseId, now)
     if (p === null) return null
     log({ action: 'snooze', exerciseId, group: p.group, amount: p.amount, unit: p.unit })
     return { value: true, state: { ...s, pending: { ...p, snoozedUntil: now + config.snoozeMinutes * 60_000 } } }

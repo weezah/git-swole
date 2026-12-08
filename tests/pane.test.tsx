@@ -20,7 +20,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'workout',
   props: {
-    title: 'Workout',
+    title: 'git-swole',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
@@ -52,7 +52,7 @@ async function setup($: any, on: any, patch: (s: State, now: number) => Partial<
   broken.stat = false
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
-  on('command.register', () => ({ value: { command: 'workout' } }))
+  on('command.register', () => ({ value: { command: 'swole' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   const fs = memoryFs()
@@ -95,7 +95,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`snoozed shows "next in" (${surface})`, async ($, on) => {
     await setup($, on, (_, now) => ({ pending: pend(now, { snoozedUntil: now + 10 * 60_000 }) }))
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /next in 10 min/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Next set in 10 min/ })).toBeTruthy()
     expect(await ui.find({ type: 'Button', key: 'done' })).toBeFalsy()
     await ui.unmount()
   })
@@ -116,17 +116,17 @@ test('no exercises shows the setup hint', () => {
   const snap: Snapshot = {
     state: emptyState('2026-12-08'), plan: { ...plan, exercises: [] }, config: cfg, streak: 0, notice: null, view: 'today', summaryDay: null,
   }
-  expect(nextText(snap, NOW)).toBe('No exercises match your limits — run /workout setup')
+  expect(nextText(snap, NOW)).toBe('No exercises match your limits, bro — run /swole setup')
 })
 
 test('nextText: paused, goal reached, prompts and long-task modes', () => {
   const st = emptyState('2026-12-08')
   const mk = (state: State, config = cfg): Snapshot => ({ state, plan, config, streak: 0, notice: null, view: 'today', summaryDay: null })
-  expect(nextText(mk({ ...st, pausedDay: st.day }), NOW)).toBe('Paused today')
-  expect(nextText(mk({ ...st, resolvedToday: 8 }), NOW)).toBe('Daily goal reached')
-  expect(nextText(mk({ ...st, promptsSinceLast: 1 }, { ...cfg, pacing: { mode: 'prompts', everyN: 3 } }), NOW)).toBe('next after 2 more prompts')
-  expect(nextText(mk(st, { ...cfg, pacing: { mode: 'long-task', seconds: 60 } }), NOW)).toBe('next during the next long task')
-  expect(nextText(mk({ ...st, lastResolvedAt: NOW - 10 * 60_000 }), NOW)).toBe('next in 30 min')
+  expect(nextText(mk({ ...st, pausedDay: st.day }), NOW)).toContain('Rest day')
+  expect(nextText(mk({ ...st, resolvedToday: 8 }), NOW)).toContain('Daily gains: secured')
+  expect(nextText(mk({ ...st, promptsSinceLast: 1 }, { ...cfg, pacing: { mode: 'prompts', everyN: 3 } }), NOW)).toContain('Next set after 2 more prompts')
+  expect(nextText(mk(st, { ...cfg, pacing: { mode: 'long-task', seconds: 60 } }), NOW)).toContain('Next set drops during the next long task')
+  expect(nextText(mk({ ...st, lastResolvedAt: NOW - 10 * 60_000 }), NOW)).toContain('Next set in 30 min')
 })
 
 test('a state.json version change redraws the same mounted pane (cross-tab poll)', async ($, on) => {
@@ -145,7 +145,7 @@ test('a storage error during a press shows a notice and does not throw', async (
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   broken.read = true
   await ui.press({ key: 'done' })
-  expect(await ui.find({ type: 'Text', text: /Workout: couldn't read ~\/\.claude-workout \(.*EIO/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO/ })).toBeTruthy()
   broken.read = false
   await ui.unmount()
 })
@@ -167,9 +167,9 @@ test('the poll survives a throwing stateVersion and refreshes on the next tick',
 test('an expired snooze reappears on the mounted pane with no state.json write', async ($, on) => {
   const { clock } = await setup($, on, (_, now) => ({ pending: pend(now, { snoozedUntil: now + 5 * 60_000 }) }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /next in 5 min/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Next set in 5 min/ })).toBeTruthy()
   await clock.advance(2 * 60_000)
-  expect(await ui.find({ type: 'Text', text: /next in 3 min/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Next set in 3 min/ })).toBeTruthy()
   await clock.advance(4 * 60_000)
   expect(await ui.find({ type: 'Button', key: 'done' })).toBeTruthy()
   await ui.unmount()

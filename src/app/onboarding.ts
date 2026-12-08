@@ -1,4 +1,4 @@
-// Onboarding (`/workout setup`, first run) and the review of a designed plan.
+// Onboarding (`/swole setup`, first run) and the review of a designed plan.
 // The form, the draft plan and the flags live in a session atom, never on disk;
 // config.json / plan.json are written only when the person commits a choice.
 import { atom, read, update } from 'claude-code'
@@ -39,7 +39,7 @@ export const onboarding = atom({ plugin: 'git-swole', key: 'onboarding' } as con
   shape: 'onboarding-2',
 })
 
-export const FELL_BACK = "Couldn't build a custom plan — using the premade plan"
+export const FELL_BACK = "Claude fumbled the program — using the premade plan instead"
 export const PACING_DEFAULTS: Record<PacingMode, number> = { prompts: 5, time: 40, 'long-task': 120 }
 const MAX_NOTES = 1000
 
@@ -75,7 +75,7 @@ export function parsePacing(f: Form, text: string): Pick<Form, 'pacingValue' | '
   const [lo, hi] = PACING_RANGES[f.pacingMode]
   const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN
   if (Number.isInteger(n) && n >= lo && n <= hi) return { pacingValue: n, pacingText: text, pacingHint: null }
-  return { pacingValue: f.pacingValue, pacingText: text, pacingHint: `Enter a whole number from ${lo} to ${hi} — keeping ${f.pacingValue}` }
+  return { pacingValue: f.pacingValue, pacingText: text, pacingHint: `Enter a whole number from ${lo} to ${hi}, bro — keeping ${f.pacingValue}` }
 }
 
 /** Parses daily cap / water interval / water target with validateConfig's ranges; blank cap = null (plan's target). */
@@ -88,7 +88,7 @@ export function parseNumber(f: Form, field: NumberField, text: string): Partial<
   const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN
   if (Number.isInteger(n) && n >= lo && n <= hi) return { [field]: n, numberTexts: texts, numberHints: hints }
   const keep = f[field] ?? "the plan's target"
-  hints[field] = `Enter a whole number from ${lo} to ${hi}${field === 'dailyCap' ? ' (or leave blank)' : ''} — keeping ${keep}`
+  hints[field] = `Enter a whole number from ${lo} to ${hi}${field === 'dailyCap' ? ' (or leave blank)' : ''}, bro — keeping ${keep}`
   return { numberTexts: texts, numberHints: hints }
 }
 

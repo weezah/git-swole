@@ -15,7 +15,7 @@ const USAGE = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 
 
 const PANE = {
   plugin: 'git-swole', component: 'Pane', requestId: 'workout', surface: 'terminal',
-  props: { title: 'Workout', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+  props: { title: 'git-swole', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
 function bindFs(on: any, fs: MemoryFs) {
@@ -45,7 +45,7 @@ async function setup($: any, on: any, o: { config?: Config; plan?: Plan; state?:
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
   const opened = { count: 0 }
-  on('command.register', () => ({ value: { command: 'workout' } }))
+  on('command.register', () => ({ value: { command: 'swole' } }))
   on('ui.open', () => { opened.count++; return { value: { isPlaced: true } } })
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   const prompts: string[] = []
@@ -176,7 +176,7 @@ test('review: fell back to premade shows the notice; use premade instead saves p
   await ui.select({ key: 'plan', value: 'custom' })
   await ui.press({ key: 'continue' })
   await ctx.clock.settle()
-  expect(await ui.find({ type: 'Text', text: /Couldn't build a custom plan — using the premade plan/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Claude fumbled the program — using the premade plan/ })).toBeTruthy()
   await ui.press({ key: 'premade' })
   expect(json(ctx.fs, 'plan.json').source).toBe('premade')
   await ui.unmount()
@@ -185,7 +185,7 @@ test('review: fell back to premade shows the notice; use premade instead saves p
 test('level change resets progress', async ($, on) => {
   const config = defaultConfig()
   const { fs, clock } = await setup($, on, { config, state: { progress: { squat: 30 } } })
-  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
   await clock.settle()
   const ui = await $.ui.mount(PANE)
   await ui.select({ key: 'level', value: 'advanced' })
@@ -198,7 +198,7 @@ test('level change resets progress', async ($, on) => {
 test('same level keeps progress', async ($, on) => {
   const config = defaultConfig()
   const { fs, clock } = await setup($, on, { config, state: { progress: { squat: 30 } } })
-  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
   await clock.settle()
   const ui = await $.ui.mount(PANE)
   await ui.press({ key: 'continue' })
@@ -210,7 +210,7 @@ test('goal change with a custom plan asks keep or switch', async ($, on) => {
   const config = defaultConfig()
   const plan = { ...JSON.parse(customReply()), source: 'custom' }
   const { fs, clock } = await setup($, on, { config, plan })
-  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
   await clock.settle()
   const ui = await $.ui.mount(PANE)
   await ui.select({ key: 'goal', value: 'build-muscle' })
@@ -230,7 +230,7 @@ test('goal change with a custom plan: switch to premade', async ($, on) => {
   const config = defaultConfig()
   const plan = { ...JSON.parse(customReply()), source: 'custom' }
   const { fs, clock } = await setup($, on, { config, plan })
-  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
   await clock.settle()
   const ui = await $.ui.mount(PANE)
   await ui.select({ key: 'goal', value: 'build-muscle' })
@@ -251,10 +251,10 @@ test('step 5: daily cap, water interval and target, with range hints; blank cap 
   await ui.input({ key: 'daily-cap', text: '12', kind: 'change' })
   expect(await ui.find({ type: 'Text', text: /whole number from 1 to 50/ })).toBeFalsy()
   await ui.input({ key: 'water-interval', text: '9', kind: 'change' })
-  expect(await ui.find({ type: 'Text', text: /whole number from 10 to 480 — keeping 60/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /whole number from 10 to 480, bro — keeping 60/ })).toBeTruthy()
   await ui.input({ key: 'water-interval', text: '45', kind: 'change' })
   await ui.input({ key: 'water-target', text: '31', kind: 'change' })
-  expect(await ui.find({ type: 'Text', text: /whole number from 1 to 30 — keeping 8/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /whole number from 1 to 30, bro — keeping 8/ })).toBeTruthy()
   await ui.press({ key: 'continue' })
   const cfg = json(fs, 'config.json')
   expect(cfg.dailyCap).toBe(12)
@@ -264,7 +264,7 @@ test('step 5: daily cap, water interval and target, with range hints; blank cap 
 
 test('step 5: a blank daily cap saves null (the plan\'s target)', async ($, on) => {
   const { fs, clock } = await setup($, on, { config: { ...defaultConfig(), dailyCap: 5 } })
-  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await ($ as any).command.run({ command: 'swole', args: 'setup' })
   await clock.settle()
   const ui = await $.ui.mount(PANE)
   await ui.input({ key: 'daily-cap', text: '', kind: 'change' })
@@ -298,11 +298,11 @@ test('a second Continue while designing starts no second model call', async ($, 
   const ctx = await setup($, on, { gate })
   const ui = await $.ui.mount(PANE)
   await ui.select({ key: 'plan', value: 'custom' })
-  // both presses land before the Working… redraw hides the button
+  // both presses land before the Pumping… redraw hides the button
   const first = ui.press({ key: 'continue' })
   const second = ui.press({ key: 'continue' })
   await ctx.clock.settle()
-  expect(await ui.find({ type: 'Text', text: 'Working…' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Pumping…' })).toBeTruthy()
   release()
   await first
   await second

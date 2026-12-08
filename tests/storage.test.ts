@@ -47,10 +47,10 @@ test('corrupt files fall back', async () => {
   expect(await s.loadConfig()).toEqual({ config: defaultConfig(), trusted: false, broken: true })
   const r = await s.loadPlan(cfg, true)
   expect(r.plan).toEqual(premadePlan(cfg.goal, cfg.level, cfg.limits))
-  expect(r.notice).toBe('plan.json was invalid — using the premade plan')
+  expect(r.notice).toContain('plan.json is invalid')
   expect(await s.loadState(cfg)).toEqual(emptyState(today))
   fs.files.set(`${d}/plan.json`, 'not json')
-  expect((await s.loadPlan(cfg, true)).notice).toBe('plan.json was invalid — using the premade plan')
+  expect((await s.loadPlan(cfg, true)).notice).toContain('plan.json is invalid')
 })
 
 test('mutateState creates from empty, null skips the write', async () => {
@@ -169,7 +169,6 @@ test('memoryFs seeded files have a consistent version', async () => {
 // ---------- config.json edits reach the plan (item: level/goal/limits edits) ----------
 
 const planPath = `${HOME}/.claude-workout/plan.json`
-const CUSTOM_NOTICE = "Your custom plan doesn't fit your limits — run /workout setup"
 
 test('premade plan follows config goal, level and limits edits, and is saved', async () => {
   const fs = memoryFs()
@@ -204,7 +203,7 @@ test('custom plan: amounts use config.level (file keeps its level); limits it br
   const lim = await s.loadPlan({ ...cfg, goal: 'build-muscle', limits: ['no-floor'] }, true)
   expect(lim.plan.source).toBe('custom')
   expect(lim.plan.exercises).toEqual(custom.exercises)
-  expect(lim.notice).toBe(CUSTOM_NOTICE)
+  expect(lim.notice).toContain('run /swole setup')
 })
 
 // ---------- strict history reads ----------

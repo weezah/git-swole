@@ -18,7 +18,7 @@ const plan = premadePlan(cfg0.goal, cfg0.level, cfg0.limits)
 
 const PANE = {
   plugin: 'git-swole', component: 'Pane', requestId: 'workout', surface: 'terminal',
-  props: { title: 'Workout', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  props: { title: 'git-swole', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
 const registered: any[] = []
@@ -52,7 +52,7 @@ async function setup(
   slow.ms = 0
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
-  on('command.register', (_: unknown, e: any) => { registered.push(e); return { value: { command: 'workout' } } })
+  on('command.register', (_: unknown, e: any) => { registered.push(e); return { value: { command: 'swole' } } })
   on('ui.open', () => { opened.count++; return { value: { isPlaced: true } } })
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
@@ -60,7 +60,7 @@ async function setup(
   const toasts: { text: string; key?: string }[] = []
   on('ui.toast', (_: unknown, e: any) => { toasts.push({ text: e.text, key: e.key }); return { value: undefined } })
   const placed = o.placed ?? true
-  on('ui.panes', () => ({ value: [{ id: 'workout', title: 'Workout', isShown: placed, isFocused: false, isPlaced: placed }] }))
+  on('ui.panes', () => ({ value: [{ id: 'workout', title: 'git-swole', isShown: placed, isFocused: false, isPlaced: placed }] }))
   const cfg = { ...cfg0, ...o.config }
   const fs = memoryFs()
   fs.files.set(`${HOME}/.claude-workout/config.json`, JSON.stringify(cfg))
@@ -87,7 +87,7 @@ const pending = (extra: object = {}) => ({
   pending: { exerciseId: 'pushup', group: 'push' as const, amount: 12, unit: 'reps' as const, shownAt: NOW - MIN, snoozedUntil: null, ...extra },
 })
 const run = async ($: any, clock: any, args: string): Promise<string> => {
-  const r: any = await $.command.run({ command: 'workout', args })
+  const r: any = await $.command.run({ command: 'swole', args })
   await clock.settle()
   return typeof r === 'string' ? r : (r?.text ?? JSON.stringify(r))
 }
@@ -96,12 +96,12 @@ const ev = (action: HistoryEvent['action'], day: string, extra: Partial<HistoryE
 const doneEv = (day: string): HistoryEvent => ev('done', day, { exerciseId: 'pushup', group: 'push', amount: 12, unit: 'reps' })
 const dayAgo = (n: number) => dayKey(NOW - n * 86_400_000, 4)
 
-test('registers the single workout command', async ($, on) => {
+test('registers the single swole command', async ($, on) => {
   const { registered } = await setup($, on)
   expect(registered.length).toBe(1)
-  expect(registered[0].name).toBe('workout')
+  expect(registered[0].name).toBe('swole')
   expect(registered[0].argumentHint).toBe('[today|history|water|pause|resume|setup|config|done|skip|snooze]')
-  expect(registered[0].description).toContain('Workout breaks')
+  expect(registered[0].description).toContain('Swole breaks')
 })
 
 test('today (and empty args) shows the summary', async ($, on) => {
@@ -109,8 +109,8 @@ test('today (and empty args) shows the summary', async ($, on) => {
   for (const args of ['', '  TODAY ']) {
     const t = await run($, clock, args)
     expect(t).toContain('Push-ups')
-    expect(t).toContain('💧 Water: 1')
-    expect(t).toContain('Streak')
+    expect(t).toContain('💧 Hydration: 1')
+    expect(t).toContain('streak')
   }
 })
 
@@ -149,40 +149,40 @@ test('historyMarkdown matches streak rules', () => {
 
 test('pause then a due prompt surfaces nothing; resume brings it back', async ($, on) => {
   const { clock, toasts, storage, cfg } = await setup($, on, { patch: () => DUE, placed: false })
-  expect(await run($, clock, 'pause')).toBe('Paused for the rest of today')
+  expect(await run($, clock, 'pause')).toContain('Paused for the rest of today')
   await submit($, clock)
   expect(toasts.filter((x) => x.key === 'workout-set').length).toBe(0)
   expect((await storage.loadState(cfg)).pending).toBe(null)
-  expect(await run($, clock, 'resume')).toBe('Resumed')
+  expect(await run($, clock, 'resume')).toContain('Resumed')
   await submit($, clock)
   expect(toasts.filter((x) => x.key === 'workout-set').length).toBe(1)
 })
 
 test('done with nothing pending, and with a snoozed set', async ($, on) => {
   const a = await setup($, on)
-  expect(await run($, a.clock, 'done')).toBe('Nothing pending')
-  expect(await run($, a.clock, 'skip')).toBe('Nothing pending')
-  expect(await run($, a.clock, 'snooze')).toBe('Nothing pending')
+  expect(await run($, a.clock, 'done')).toContain('Nothing pending')
+  expect(await run($, a.clock, 'skip')).toContain('Nothing pending')
+  expect(await run($, a.clock, 'snooze')).toContain('Nothing pending')
 })
 
 test('done / skip / snooze act on the pending set', async ($, on) => {
   const a = await setup($, on, { patch: () => pending() })
-  expect(await run($, a.clock, 'snooze')).toBe('Snoozed Push-ups for 10 min')
+  expect(await run($, a.clock, 'snooze')).toContain('Snoozed Push-ups for 10 min')
   expect((await a.storage.loadState(a.cfg)).pending?.snoozedUntil).toBe(NOW + 10 * MIN)
-  expect(await run($, a.clock, 'snooze')).toBe('Already snoozed')
-  expect(await run($, a.clock, 'done')).toBe('✓ 12 Push-ups done') // a snoozed set can be done early
-  expect(await run($, a.clock, 'skip')).toBe('Nothing pending')
+  expect(await run($, a.clock, 'snooze')).toContain('Already snoozed')
+  expect(await run($, a.clock, 'done')).toContain('✓ 12 Push-ups done') // a snoozed set can be done early
+  expect(await run($, a.clock, 'skip')).toContain('Nothing pending')
 })
 
 test('skip works on a snoozed set', async ($, on) => {
   const a = await setup($, on, { patch: () => pending(SNOOZED) })
-  expect(await run($, a.clock, 'skip')).toBe('Skipped Push-ups')
+  expect(await run($, a.clock, 'skip')).toContain('Skipped Push-ups')
   expect((await a.storage.loadState(a.cfg)).pending).toBe(null)
 })
 
 test('done records the set and refreshes the pane', async ($, on) => {
   const a = await setup($, on, { patch: () => pending() })
-  expect(await run($, a.clock, 'done')).toBe('✓ 12 Push-ups done')
+  expect(await run($, a.clock, 'done')).toContain('✓ 12 Push-ups done')
   const s = await a.storage.loadState(a.cfg)
   expect(s.pending).toBe(null)
   expect(s.resolvedToday).toBe(1)
@@ -192,21 +192,21 @@ test('done records the set and refreshes the pane', async ($, on) => {
 
 test('skip replies and records', async ($, on) => {
   const a = await setup($, on, { patch: () => pending() })
-  expect(await run($, a.clock, 'skip')).toBe('Skipped Push-ups')
+  expect(await run($, a.clock, 'skip')).toContain('Skipped Push-ups')
   const events = await a.storage.readHistory(TODAY)
   expect(events.some((e) => e.action === 'skip' && e.exerciseId === 'pushup')).toBe(true)
 })
 
 test('water counts and replies', async ($, on) => {
   const a = await setup($, on)
-  expect(await run($, a.clock, 'water')).toBe('💧 1 / 8')
-  expect(await run($, a.clock, 'water')).toBe('💧 2 / 8')
+  expect(await run($, a.clock, 'water')).toContain('💧 1 / 8')
+  expect(await run($, a.clock, 'water')).toContain('💧 2 / 8')
 })
 
 test('setup opens the pane in onboarding view', async ($, on) => {
   const a = await setup($, on)
   const before = a.opened.count
-  expect(await run($, a.clock, 'setup')).toBe('Opening setup in the Workout pane')
+  expect(await run($, a.clock, 'setup')).toContain('Opening setup in the git-swole pane')
   expect(a.opened.count).toBeGreaterThan(before)
 })
 
@@ -219,7 +219,7 @@ test('config shows path, json and the edit hint', async ($, on) => {
   expect(t).toContain('Edit the file — changes apply on your next prompt.')
   expect(t).toContain('goal, level or limits: a premade plan is rebuilt to match')
   expect(t).toContain('a level change resets progression')
-  expect(t).toContain("a custom plan keeps its exercises and uses your level; if it doesn't fit your limits you'll see a notice (run /workout setup)")
+  expect(t).toContain("a custom plan keeps its exercises and uses your level; if it doesn't fit your limits you'll see a notice (run /swole setup)")
 })
 
 test('unknown subcommand lists every subcommand', async ($, on) => {
@@ -235,7 +235,7 @@ test('storage failure becomes a one-line reply, never a throw', async ($, on) =>
   broken.read = true
   for (const args of ['today', 'history', 'done', 'water', 'pause']) {
     const t = await run($, clock, args)
-    expect(t).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+    expect(t).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
   }
 })
 
@@ -252,6 +252,6 @@ test('history works with a broken state.json, and a broken history file is an er
   broken.path = /state\.json$/
   expect((await run($, clock, 'history 3')).split('\n')[1]).toBe(`${dayAgo(1)} 1/8 💧0 ✗`)
   broken.path = /history-.*\.jsonl$/
-  expect(await run($, clock, 'history')).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
-  expect(await run($, clock, 'today')).toMatch(/^Workout: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+  expect(await run($, clock, 'history')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
+  expect(await run($, clock, 'today')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
 })

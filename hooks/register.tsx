@@ -4,13 +4,14 @@ import { startSession } from '../src/app/session'
 import { onboardIfFirstRun } from '../src/app/onboarding'
 import { cancelLongTask, handlePrompt } from '../src/app/triggers'
 import { Pane } from '../src/ui/pane'
+import { PANE_TITLE } from '../src/ui/copy'
 
 const PANE = 'workout'
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     void $.command.register(COMMAND).catch(() => undefined)
-    void $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
+    void $.ui.open({ id: PANE, title: PANE_TITLE }).catch(() => undefined)
     // not awaited: the history scan must not delay next(e). First run then opens onboarding.
     void startSession($).then(() => onboardIfFirstRun($))
     return next(e)
@@ -30,9 +31,9 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'workout' }, async ($, e) => {
+  on('command.run', { command: 'swole' }, async ($, e) => {
     const r = await runCommand($, e.args)
-    if (r.openPane === true) await $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
+    if (r.openPane === true) await $.ui.open({ id: PANE, title: PANE_TITLE }).catch(() => undefined)
     return { text: r.text }
   })
 

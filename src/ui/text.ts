@@ -1,5 +1,6 @@
 import { capFor } from '../core/pacing'
 import { dayClassifier, daySummary, shiftDay } from '../core/stats'
+import { streakLine } from './copy'
 import type { Config, HistoryEvent, Plan, State } from '../core/types'
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -26,7 +27,7 @@ export function weekStrip(
     const day = shiftDay(endDay, -i)
     cells.push(`${weekday(day).charAt(0)} ${MARK[cls.mark(day)]}`)
   }
-  return `Week: ${cells.join('  ')}`
+  return `Gains this week: ${cells.join('  ')}`
 }
 
 /** The end-of-day summary shown in the pane's summary view. Names come from the plan, falling back to the id. */
@@ -35,16 +36,16 @@ export function summaryMarkdown(
   progressionChanges: ProgressionChange[], plan: Plan, week: string,
 ): string {
   const nameOf = (id: string) => plan.exercises.find((x) => x.id === id)?.name ?? id
-  const lines = [`## 🏁 ${weekday(day)}, ${day}`, '']
+  const lines = [`## 🏁 ${weekday(day)}, ${day} — gains report`, '']
   for (const r of summary.byExercise) {
     lines.push(`- ${nameOf(r.exerciseId)}: ${r.amount}${r.unit === 'seconds' ? ' s' : ''} (${r.sets} sets)`)
   }
-  lines.push('', `💧 Water: ${summary.water}`, '', `Skipped ${summary.skipped} · snoozed ${summary.snoozed}`, '')
+  lines.push('', `💧 Hydration: ${summary.water}. Hydrate or diedrate.`, '', `Skipped ${summary.skipped} · snoozed ${summary.snoozed} (we don't talk about it)`, '')
   if (week !== '') lines.push(week, '')
-  lines.push(`🔥 Streak: ${streak} days`)
+  lines.push(streakLine(streak))
   if (progressionChanges.length > 0) {
     lines.push('')
-    for (const c of progressionChanges) lines.push(`Next: ${c.name} ${c.from} → ${c.to}`)
+    for (const c of progressionChanges) lines.push(`Next: ${c.name} ${c.from} → ${c.to}. Progressive overload, bro.`)
   }
   return lines.join('\n')
 }

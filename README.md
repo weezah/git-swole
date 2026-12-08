@@ -1,6 +1,6 @@
 # git-swole
 
-A Claude Code mod that turns waiting on Claude into short exercise breaks. A Workout pane sits beside the chat and offers one small set at a time (push-ups, squats, stretches and so on), paced by how you use Claude. It tracks sets, water, a daily streak and optional progression. All data stays local in `~/.claude-workout`.
+A Claude Code mod that turns waiting on Claude into short exercise breaks, in full gym-bro mode (self-aware parody; no pain, no gain, hydrate or diedrate). A git-swole pane sits beside the chat and offers one small set at a time (push-ups, squats, stretches and so on), paced by how you use Claude. It tracks sets, water, a daily streak and optional progression. All data stays local in `~/.claude-workout`.
 
 ## Run
 
@@ -10,13 +10,13 @@ One line per terminal tab (multiple tabs share the same data):
 claude --plugin-dir /path/to/git-swole
 ```
 
-Open or hide the Workout pane from the pane tab switcher (ctrl+x tab, as shown in the toast text). When the pane is hidden, a new set shows as a text toast instead; the toast goes away once that set is done, skipped or replaced.
+Open or hide the git-swole pane from the pane tab switcher (ctrl+x tab, as shown in the toast text). When the pane is hidden, a new set shows as a text toast instead; the toast goes away once that set is done, skipped or replaced.
 
-The pane updates itself every minute even when nothing else happens: the "next in N min" countdown, a snooze running out (the set comes back) and the switch to a new day at 04:00.
+The pane updates itself every minute even when nothing else happens: the "Next set in N min" countdown, a snooze running out (the set comes back) and the switch to a new day at 04:00.
 
 ## Onboarding
 
-On first run, `/workout setup` (or the pane itself) asks for goal, level, limits and pacing, then offers either:
+On first run, `/swole setup` (or the pane itself) asks for goal, level, limits and pacing, then offers either:
 
 - **Premade plan**: built locally from the exercise library. No model call.
 - **Design your own**: one model call to draft a custom plan. What is sent to Claude: your goal, level, limits and your free-text note. Nothing else (no history, no files, no paths). The result is validated and you review it before it is used.
@@ -34,7 +34,9 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 
 ## Commands
 
-`/workout <subcommand>` (no subcommand = `today`):
+Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. We don't talk about this.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `💪 12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
+
+`/swole <subcommand>` (no subcommand = `today`):
 
 | Subcommand | Effect |
 | --- | --- |
@@ -43,26 +45,26 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 | `water` | log a glass of water |
 | `pause` | pause for the rest of today |
 | `resume` | resume after a pause |
-| `setup` | open setup in the Workout pane |
+| `setup` | open setup in the git-swole pane |
 | `config` | show the config file path and its values |
 | `done` | mark the current set done |
 | `skip` | skip the current set |
 | `snooze` | snooze the current set |
 
-`done`, `skip` and `snooze` reply "Nothing pending" if no set is showing. `done` and `skip` also work on a snoozed set (finish it early); `snooze` on a snoozed set replies "Already snoozed".
+`done`, `skip` and `snooze` reply "Nothing pending, bro. Go hydrate." if no set is showing. `done` and `skip` also work on a snoozed set (finish it early); `snooze` on a snoozed set replies "Already snoozed, bro...".
 
 ## Daily summary
 
-Shown once at your first prompt of a new day, for your last active day (a day you never used Claude doesn't replace it), and any time with `/workout today`. It lists sets per exercise, water, skipped and snoozed counts, a week strip, your streak, and any progression change made when that day ended:
+Shown once at your first prompt of a new day, for your last active day (a day you never used Claude doesn't replace it), and any time with `/swole today`. It lists sets per exercise, water, skipped and snoozed counts, a week strip, your streak, and any progression change made when that day ended:
 
 ```
-Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓
-🔥 Streak: 3 days
+Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓
+🔥 3-day streak. Unstoppable. Possibly unhinged.
 
-Next: Desk push-ups 12 → 13
+Next: Desk push-ups 12 → 13. Progressive overload, bro.
 ```
 
-The week strip is the 7 days ending on the summary day, oldest first, by weekday initial, with the same marks as `/workout history`: ✓ counted, ✗ missed (a day you used Claude but stayed under the threshold), – neutral (no usage, paused, or today so far).
+The week strip is the 7 days ending on the summary day, oldest first, by weekday initial, with the same marks as `/swole history`: ✓ counted, ✗ missed (a day you used Claude but stayed under the threshold), – neutral (no usage, paused, or today so far).
 
 ## Behavior
 
@@ -80,7 +82,7 @@ All in `~/.claude-workout/`:
 
 - `config.json`: your settings (goal, level, limits, notes, pacing, dailyCap, snoozeMinutes, water, streakThreshold, progression, dayStartsAtHour). Edits apply on your next prompt (or within a minute in an open pane). Invalid fields fall back to defaults. `config.json` is the authority for goal, level and limits:
   - with a **premade** plan, changing `goal`, `level` or `limits` rebuilds the premade plan to match and saves it to `plan.json`;
-  - with a **custom** plan, the plan's exercises are kept and amounts use the `level` in `config.json` (the `level` inside `plan.json` is ignored). If the plan no longer fits your `limits`, it is still used and the pane shows "Your custom plan doesn't fit your limits — run /workout setup";
+  - with a **custom** plan, the plan's exercises are kept and amounts use the `level` in `config.json` (the `level` inside `plan.json` is ignored). If the plan no longer fits your `limits`, it is still used and the pane shows "Your custom plan doesn't fit your limits, bro — run /swole setup";
   - changing `level` resets progression.
 - `plan.json`: the exercise plan. If you hand-edit a premade plan, set `"source": "custom"` so it isn't rebuilt when goal, level or limits change.
 - `state.json`: current set, counters, water, progress (managed by the mod; don't edit while running).
@@ -143,7 +145,7 @@ Not automated; run it yourself. First, if `~/.claude-workout` exists, back it up
 1. Open two terminal tabs (A and B), each running `claude --plugin-dir /path/to/git-swole`. Onboarding appears. Pick a premade plan with pacing "every 1 prompt".
 2. [ ] Send a prompt in tab A. The set appears in both panes within 3 s.
 3. [ ] Press `d` in tab B. Both panes clear and Sets goes to 1/8. Exactly one `done` line is added to `~/.claude-workout/history-YYYY-MM.jsonl` for the current month.
-4. [ ] Hide the pane in tab A, then send a prompt. You get one toast. `/workout done` clears the set.
+4. [ ] Hide the pane in tab A, then send a prompt. You get one toast. `/swole done` clears the set.
 5. [ ] Write `{` into `~/.claude-workout/plan.json` and send a prompt. The notice line appears, the premade plan is used, and nothing crashes.
-6. [ ] Snooze a set (`s`). The pane shows "next in 10 min" and counts down; after 10 minutes the set comes back without sending a prompt. `/workout done` also finishes a snoozed set early.
+6. [ ] Snooze a set (`s`). The pane shows "Next set in 10 min" and counts down; after 10 minutes the set comes back without sending a prompt. `/swole done` also finishes a snoozed set early.
 7. [ ] Clean up: `rm -rf ~/.claude-workout`. Only if you made a backup in the first step, restore it: `mv ~/.claude-workout.bak ~/.claude-workout`.

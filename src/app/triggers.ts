@@ -16,13 +16,13 @@ const PANE = 'workout'
 let timer: { cancel(): void } | null = null
 let generation = 0
 
-/** Toasts for a freshly surfaced set when the Workout pane is not on screen in this tab. */
+/** Toasts for a freshly surfaced set when the git-swole pane is not on screen in this tab. */
 async function toastSet($: Dollar, ctx: Ctx, p: Pending): Promise<void> {
   const pane = (await $.ui.panes()).find((x) => x.id === PANE)
   if (pane !== undefined && pane.isPlaced && pane.isShown) return
   const name = ctx.plan.exercises.find((x) => x.id === p.exerciseId)?.name ?? p.exerciseId
   const amount = `${p.amount}${p.unit === 'seconds' ? ' s' : ''}`
-  $.ui.toast(`💪 ${amount} ${name} — open the Workout pane (ctrl+x tab) or /workout done`, { place: 'bar', key: 'workout-set' })
+  $.ui.toast(`💪 ${amount} ${name}, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`, { place: 'bar', key: 'workout-set' })
   noteSetToast(p)
 }
 
@@ -71,7 +71,7 @@ export async function handlePrompt($: Dollar): Promise<void> {
       try { await toastSet($, ctx, r.surfaced) } catch { /* a failed toast must not skip the rest */ }
     }
     if (r.waterDue && (await markWaterReminded(ctx))) {
-      try { $.ui.toast('💧 Time for a glass of water', { place: 'bar', key: 'workout-water' }) } catch { /* ignore */ }
+      try { $.ui.toast('💧 Hydrate or diedrate, bro', { place: 'bar', key: 'workout-water' }) } catch { /* ignore */ }
     }
     // Long-task mode only; skipped if the turn already finished while we worked.
     if (ctx.config.pacing.mode === 'long-task' && turn === generation) {

@@ -22,7 +22,7 @@ export function ActionButtons(
         <Text> </Text>
         <Button key="skip" label="⏭" hotkey="k" hover={hover('skip')} onPress={onSkip} />
       </Box>
-      <Text dimColor>d done · s snooze · k skip</Text>
+      <Text dimColor>d done · s snooze · k skip (leg day)</Text>
     </Box>
   )
 }

@@ -19,7 +19,7 @@ const plan = premadePlan(cfg0.goal, cfg0.level, cfg0.limits)
 
 const PANE = {
   plugin: 'git-swole', component: 'Pane', requestId: 'workout', surface: 'terminal',
-  props: { title: 'Workout', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  props: { title: 'git-swole', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
 const broken = { read: false }
@@ -48,7 +48,7 @@ async function setup(
   slow.ms = 0
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
-  on('command.register', () => ({ value: { command: 'workout' } }))
+  on('command.register', () => ({ value: { command: 'swole' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
@@ -56,7 +56,7 @@ async function setup(
   const toasts: { text: string; key?: string; isRemoval?: true }[] = []
   on('ui.toast', (_: unknown, e: any) => { toasts.push({ text: e.text, key: e.key, ...(e.isRemoval ? { isRemoval: true as const } : {}) }); return { value: undefined } })
   const placed = o.placed ?? true
-  on('ui.panes', () => ({ value: [{ id: 'workout', title: 'Workout', isShown: placed, isFocused: false, isPlaced: placed }] }))
+  on('ui.panes', () => ({ value: [{ id: 'workout', title: 'git-swole', isShown: placed, isFocused: false, isPlaced: placed }] }))
   const cfg = { ...cfg0, ...o.config }
   const fs = memoryFs()
   fs.files.set(`${HOME}/.claude-workout/config.json`, JSON.stringify(cfg))
@@ -94,7 +94,7 @@ test('hidden pane -> one toast with the exercise', async ($, on) => {
   const t = toasts.filter((x) => x.key === 'workout-set')
   expect(t.length).toBe(1)
   expect(t[0]!.text).toMatch(/^💪 \d+ /)
-  expect(t[0]!.text).toContain('open the Workout pane (ctrl+x tab) or /workout done')
+  expect(t[0]!.text).toContain('open the git-swole pane (ctrl+x tab) or /swole done')
 })
 
 test('visible pane -> no set toast', async ($, on) => {
@@ -123,7 +123,7 @@ test('water due on a prompt toasts once, then not again', async ($, on) => {
   })
   await submit($, clock)
   await submit($, clock)
-  expect(toasts.filter((x) => x.key === 'workout-water').map((x) => x.text)).toEqual(['💧 Time for a glass of water'])
+  expect(toasts.filter((x) => x.key === 'workout-water').map((x) => x.text)).toEqual(['💧 Hydrate or diedrate, bro'])
 })
 
 test('new day shows the summary view once', async ($, on) => {
@@ -182,15 +182,15 @@ test('summaryMarkdown format', () => {
   const md = summaryMarkdown(
     { byExercise: [{ exerciseId: ex.id, amount: 60, unit: 'seconds', sets: 2 }, { exerciseId: 'gone', amount: 5, unit: 'reps', sets: 1 }],
       water: 3, done: 3, skipped: 1, snoozed: 2 },
-    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan, 'Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓',
+    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan, 'Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓',
   )
-  expect(md).toContain('Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓')
+  expect(md).toContain('Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓')
   expect(md).toContain('🏁 Monday, 2026-12-07')
   expect(md).toContain(`${ex.name}: 60 s (2 sets)`)
   expect(md).toContain('gone: 5 (1 sets)')
-  expect(md).toContain('💧 Water: 3')
+  expect(md).toContain('💧 Hydration: 3')
   expect(md).toContain('Skipped 1 · snoozed 2')
-  expect(md).toContain('🔥 Streak: 4 days')
+  expect(md).toContain('🔥 4-day streak')
   expect(md).toContain('Next: Push-ups 10 → 11')
   expect(summaryMarkdown({ byExercise: [], water: 0, done: 0, skipped: 0, snoozed: 0 }, '2026-12-07', 0, [], plan, '')).not.toContain('Next:')
 })
@@ -208,7 +208,7 @@ test('a subagent turn.complete does not cancel the main turn timer', async ($, o
 
 test('slash commands are not prompts: no count, no timer', async ($, on) => {
   const { clock, storage, cfg } = await setup($, on, { config: LT })
-  await $.prompt.submit({ text: '/workout', command: { name: 'workout', args: '' } } as any)
+  await $.prompt.submit({ text: '/swole', command: { name: 'swole', args: '' } } as any)
   await clock.advance(120_000)
   const s = await storage.loadState(cfg)
   expect(s.promptsSinceLast).toBe(0)
@@ -247,7 +247,7 @@ test('weekStrip: 7 days oldest to newest with weekday initials and history marks
   const use = (day: string): HistoryEvent => ({ t: 0, day, action: 'usage' })
   // Mon 12-07 is the summary day; today is Tue 12-08. Target 2, threshold 50% -> 1 set counts.
   const events = [use('2026-12-01'), done('2026-12-01'), use('2026-12-02'), use('2026-12-07'), done('2026-12-07')]
-  expect(weekStrip(events, '2026-12-07', '2026-12-08', 2, 0.5)).toBe('Week: T ✓  W ✗  T –  F –  S –  S –  M ✓')
+  expect(weekStrip(events, '2026-12-07', '2026-12-08', 2, 0.5)).toBe('Gains this week: T ✓  W ✗  T –  F –  S –  S –  M ✓')
 })
 
 test('the daily summary shows the week strip and the progression change made at its rollover', async ($, on) => {
@@ -263,7 +263,7 @@ test('the daily summary shows the week strip and the progression change made at 
   expect((await storage.loadState(cfg)).lastProgression).toEqual([{ id: ex.id, from: 10, to: 11, day: YESTERDAY }])
   await submit($, clock)
   const ui = await $.ui.mount(PANE)
-  expect(await ui.find({ type: 'Markdown', text: /Week: (\S [✓✗–]  ){6}\S [✓✗–]/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Markdown', text: /Gains this week: (\S [✓✗–]  ){6}\S [✓✗–]/ })).toBeTruthy()
   expect(await ui.find({ type: 'Markdown', text: new RegExp(`Next: ${ex.name} 10 → 11`) })).toBeTruthy()
 })
 

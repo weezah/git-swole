@@ -18,33 +18,33 @@ const mins = (ms: number) => Math.max(1, Math.ceil(ms / MIN))
 /** Status line shown when there is no actionable card. */
 export function nextText(snap: Snapshot, now: number): string {
   const { state, config, plan } = snap
-  if (state.pausedDay === state.day) return 'Paused today'
-  if (plan.exercises.length === 0) return 'No exercises match your limits — run /workout setup'
+  if (state.pausedDay === state.day) return 'Rest day. Even Zeus took rest days, bro'
+  if (plan.exercises.length === 0) return 'No exercises match your limits, bro — run /swole setup'
   const p = state.pending
-  if (p !== null && p.snoozedUntil !== null && p.snoozedUntil > now) return `next in ${mins(p.snoozedUntil - now)} min`
-  if (state.resolvedToday >= capFor(config, plan)) return 'Daily goal reached'
+  if (p !== null && p.snoozedUntil !== null && p.snoozedUntil > now) return `Resting between sets. Next set in ${mins(p.snoozedUntil - now)} min`
+  if (state.resolvedToday >= capFor(config, plan)) return 'Daily gains: secured 🏆 Go touch grass'
   const pace = config.pacing
   if (pace.mode === 'time') {
     const ref = state.lastResolvedAt ?? dayStart(state.day, config.dayStartsAtHour)
-    return `next in ${mins(ref + pace.minutes * MIN - now)} min`
+    return `Resting between sets. Next set in ${mins(ref + pace.minutes * MIN - now)} min`
   }
   if (pace.mode === 'prompts') {
     const left = Math.max(1, pace.everyN - state.promptsSinceLast)
-    return `next after ${left} more prompt${left === 1 ? '' : 's'}`
+    return `Next set after ${left} more prompt${left === 1 ? '' : 's'}. Stay swole`
   }
-  return 'next during the next long task'
+  return 'Next set drops during the next long task. Stay swole'
 }
 
 export async function Pane($: any, e: any) {
   const { Box, Text, Button, Progress, Markdown, Select, Input } = $.ui.resolve(e)
   const snap: Snapshot | null = await readSnapshot($)
-  if (snap === null) return <Text dimColor>Loading…</Text>
+  if (snap === null) return <Text dimColor>Warming up…</Text>
   if (snap.view === 'summary') {
     const text = await loadSummaryMarkdown($, snap)
     return (
       <Box flexDirection="column">
         <Markdown text={text} />
-        <Button key="got-it" label="Got it" hotkey="g" hover={{ bold: true, scope: 'got-it' }}
+        <Button key="got-it" label="Gains noted" hotkey="g" hover={{ bold: true, scope: 'got-it' }}
           onPress={() => setView($, 'today')} />
       </Box>
     )
@@ -72,7 +72,7 @@ export async function Pane($: any, e: any) {
   return (
     <Box flexDirection="column">
       <Box>
-        <Text bold>Today</Text>
+        <Text bold>Today's Gains</Text>
         <Text>  🔥 {snap.streak}</Text>
       </Box>
       {actionable && p !== null ? (
@@ -89,8 +89,8 @@ export async function Pane($: any, e: any) {
       ) : (
         <Text dimColor>{nextText(snap, now)}</Text>
       )}
-      <Text>Sets {state.resolvedToday} / {cap}</Text>
-      <Progress label="Sets" value={state.resolvedToday} max={cap} />
+      <Text>Sets {state.resolvedToday} / {cap} 💪</Text>
+      <Progress label="Gains" value={state.resolvedToday} max={cap} />
       {rows.map((g) => {
         const share = totalWeight === 0 ? 0 : Math.ceil(((plan.groupWeights[g] ?? 0) / totalWeight) * cap)
         return <Progress label={g} value={state.doneByGroup[g] ?? 0} max={Math.max(1, share)} />
@@ -114,24 +114,24 @@ export async function Pane($: any, e: any) {
 // ---------- onboarding and review ----------
 
 const GOAL_OPTIONS = [
-  { value: 'build-muscle', label: 'Build muscle' },
-  { value: 'general-fitness', label: 'General fitness' },
-  { value: 'move-more', label: 'Move more' },
+  { value: 'build-muscle', label: 'Build muscle (get swole)' },
+  { value: 'general-fitness', label: 'General fitness (stay swole)' },
+  { value: 'move-more', label: 'Move more (touch grass)' },
 ]
 const LEVEL_OPTIONS = [
-  { value: 'beginner', label: 'Beginner' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced', label: 'Advanced' },
+  { value: 'beginner', label: 'Beginner (gym newbie)' },
+  { value: 'intermediate', label: 'Intermediate (I lift, bro)' },
+  { value: 'advanced', label: 'Advanced (gym rat)' },
 ]
 const PACING_OPTIONS = [
-  { value: 'time', label: 'Every X minutes' },
-  { value: 'prompts', label: 'Every N prompts' },
-  { value: 'long-task', label: 'During long tasks' },
+  { value: 'time', label: 'Every X minutes (on the clock)' },
+  { value: 'prompts', label: 'Every N prompts (rep counter)' },
+  { value: 'long-task', label: 'During long tasks (between sets)' },
 ]
 const NUMBER_INPUTS: { field: NumberField; key: string; label: string }[] = [
-  { field: 'dailyCap', key: 'daily-cap', label: 'Daily sets cap ' },
-  { field: 'waterInterval', key: 'water-interval', label: 'Water every (min) ' },
-  { field: 'waterTarget', key: 'water-target', label: 'Glasses a day ' },
+  { field: 'dailyCap', key: 'daily-cap', label: 'Daily sets cap (no overtraining) ' },
+  { field: 'waterInterval', key: 'water-interval', label: 'Hydrate every (min) ' },
+  { field: 'waterTarget', key: 'water-target', label: 'Glasses a day (hydrate or diedrate) ' },
 ]
 const PACING_LABEL = { time: 'Minutes', prompts: 'Prompts', 'long-task': 'Seconds of work' } as const
 const LIMITS: { limit: Limit; label: string }[] = [
@@ -146,8 +146,8 @@ function workingView(ui: Ui) {
   const { Box, Text, Progress } = ui
   return (
     <Box flexDirection="column">
-      <Text>Working…</Text>
-      <Progress label="Designing your plan" />
+      <Text>Pumping…</Text>
+      <Progress label="Claude is programming your split" />
     </Box>
   )
 }
@@ -165,7 +165,7 @@ function errorsView(ui: Ui, errors: string[]) {
 
 function notesInput($: any, ui: Ui, form: Form) {
   return (
-    <ui.Input key="notes" label="Notes " placeholder="e.g. bad knees" value={form.notes}
+    <ui.Input key="notes" label="Notes " placeholder="e.g. bad knees (leg day included)" value={form.notes}
       onInput={(v: string) => setNotes($, v)} onSubmit={(v: string) => setNotes($, v)} />
   )
 }
@@ -175,27 +175,27 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
   if (form.confirmGoal) {
     return (
       <Box flexDirection="column">
-        <Text>Your goal changed. Keep your custom plan or switch to the premade plan for the new goal?</Text>
+        <Text>Goal changed, bro. Keep your custom plan or switch to the premade plan for the new goal?</Text>
         <Box>
-          <Button key="keep-plan" label="Keep my plan" onPress={() => keepPlan($)} />
-          <Button key="switch-premade" label="Switch to premade" onPress={() => usePremade($)} />
+          <Button key="keep-plan" label="Keep my split" onPress={() => keepPlan($)} />
+          <Button key="switch-premade" label="Go premade" onPress={() => usePremade($)} />
         </Box>
       </Box>
     )
   }
   const planOptions = [
-    ...(hasCustom ? [{ value: 'keep', label: 'Keep my current plan' }] : []),
-    { value: 'premade', label: 'Use the premade plan for this goal' },
-    { value: 'custom', label: 'Design your own with Claude' },
+    ...(hasCustom ? [{ value: 'keep', label: 'Keep my current split' }] : []),
+    { value: 'premade', label: 'Premade plan for this goal (bro science approved)' },
+    { value: 'custom', label: 'Design your own with Claude (custom program)' },
   ]
   return (
     <Box flexDirection="column">
-      <Text bold>Set up workout breaks</Text>
+      <Text bold>Set up your gains</Text>
       <Select key="goal" label="Goal " options={GOAL_OPTIONS} value={form.goal}
         onSelect={(v: string) => editForm($, () => ({ goal: v as Form['goal'] }))} />
       <Select key="level" label="Level " options={LEVEL_OPTIONS} value={form.level}
         onSelect={(v: string) => editForm($, () => ({ level: v as Form['level'] }))} />
-      <Text>Limits</Text>
+      <Text>Limits (know your limits, bro)</Text>
       <Box>
         {LIMITS.map(({ limit, label }) => {
           const on = form.limits.includes(limit)
@@ -212,14 +212,14 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
       {NUMBER_INPUTS.map(({ field, key, label }) => (
         <Box key={`num-${key}`} flexDirection="column">
           <Input key={key} label={label} value={form.numberTexts[field]}
-            placeholder={field === 'dailyCap' ? "blank = plan's target" : undefined}
+            placeholder={field === 'dailyCap' ? "blank = plan's target, bro" : undefined}
             onInput={(v: string) => setNumber($, field, v)} onSubmit={(v: string) => setNumber($, field, v)} />
           {form.numberHints[field] !== undefined && <Text dimColor>{form.numberHints[field]}</Text>}
         </Box>
       ))}
       <Select key="plan" label="Plan " options={planOptions} value={form.planChoice}
         onSelect={(v: string) => editForm($, () => ({ planChoice: v as Form['planChoice'] }))} />
-      <Button key="continue" label="Continue" variant="primary" onPress={() => continueOnboarding($)} />
+      <Button key="continue" label="Let's go" variant="primary" onPress={() => continueOnboarding($)} />
       {errorsView(ui, form.errors)}
     </Box>
   )
@@ -228,10 +228,10 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
 function reviewView($: any, ui: Ui, form: Form) {
   const { Box, Text, Button } = ui
   const draft = form.draft
-  if (draft === null) return <Text dimColor>No plan to review</Text>
+  if (draft === null) return <Text dimColor>Nothing to review, bro</Text>
   return (
     <Box flexDirection="column">
-      <Text bold>Your plan</Text>
+      <Text bold>Your program, bro</Text>
       {form.fellBack && <Text>{FELL_BACK}</Text>}
       {draft.exercises.map((x) => (
         <Box key={`row-${x.id}`}>
@@ -241,7 +241,7 @@ function reviewView($: any, ui: Ui, form: Form) {
           <Button key={`remove-${x.id}`} label="remove" onPress={() => removeExercise($, x.id)} />
         </Box>
       ))}
-      <Text dimColor>Group weights</Text>
+      <Text dimColor>Group weights (bro science)</Text>
       {GROUPS.map((g) => (
         <Box key={`weight-${g}`}>
           <Text>{`${g} weight ${draft.groupWeights[g] ?? 0}`}</Text>
@@ -251,8 +251,8 @@ function reviewView($: any, ui: Ui, form: Form) {
       ))}
       {notesInput($, ui, form)}
       <Box>
-        <Button key="accept" label="Accept" variant="primary" onPress={() => accept($)} />
-        <Button key="regenerate" label="Regenerate" onPress={() => design($)} />
+        <Button key="accept" label="Send it" variant="primary" onPress={() => accept($)} />
+        <Button key="regenerate" label="Reroll" onPress={() => design($)} />
         <Button key="premade" label="Use premade instead" onPress={() => usePremade($)} />
       </Box>
       {errorsView(ui, form.errors)}

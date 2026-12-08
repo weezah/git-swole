@@ -22,8 +22,8 @@ export type Storage = {
 }
 
 const MAX_ATTEMPTS = 5
-const PLAN_NOTICE = 'plan.json was invalid — using the premade plan'
-const CUSTOM_LIMITS_NOTICE = "Your custom plan doesn't fit your limits — run /workout setup"
+const PLAN_NOTICE = 'plan.json is invalid, bro — using the premade plan (fix ~/.claude-workout/plan.json)'
+const CUSTOM_LIMITS_NOTICE = "Your custom plan doesn't fit your limits, bro — run /swole setup"
 
 const sameIds = (a: Plan, b: Plan): boolean => {
   const ids = new Set(a.exercises.map((e) => e.id))

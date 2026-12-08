@@ -2,7 +2,8 @@ const pad = (n: number): string => String(n).padStart(2, '0')
 
 /** Local YYYY-MM-DD of the workout day that `now` falls in. */
 export function dayKey(now: number, dayStartsAtHour: number): string {
-  const d = new Date(now - dayStartsAtHour * 3_600_000)
+  const d = new Date(now)
+  if (d.getHours() < dayStartsAtHour) d.setDate(d.getDate() - 1)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 

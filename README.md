@@ -109,4 +109,4 @@ Pacing modes, file formats, editing your plan by hand, development and testing: 
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+The BRO License (Be Rad, Obviously): MIT's terms with the one condition dropped. Use it, change it, sell it, no strings, not even leg day. No warranty, and the exercise is at your own risk. See [LICENSE](LICENSE).

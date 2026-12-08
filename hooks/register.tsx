@@ -13,12 +13,16 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    void handlePrompt($).catch(() => undefined) // not awaited: never delays or alters the prompt
+    // Slash commands are not prompts, and a prompt delivered into a running turn (turnId set)
+    // is not a new one: neither counts for pacing nor touches the timer.
+    if (e.command === undefined && e.turnId === undefined) {
+      void handlePrompt($).catch(() => undefined) // not awaited: never delays or alters the prompt
+    }
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
-    cancelLongTask()
+    if (e.agentId === undefined) cancelLongTask() // a subagent's end is not the main turn's
     return next(e)
   })
 

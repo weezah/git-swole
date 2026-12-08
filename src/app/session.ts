@@ -96,9 +96,9 @@ export async function buildSnapshot(st: Storage, now: number, view: Snapshot['vi
 export async function refresh($: Dollar): Promise<void> {
   const st = await getStorage($)
   const now = await nowOf($)
-  const prev = await read($, snapshot)
-  const snap = await buildSnapshot(st, now, prev?.view ?? 'today', prev?.summaryDay ?? null)
-  await update($, snapshot, () => snap)
+  const snap = await buildSnapshot(st, now)
+  // view/summaryDay come from the atom as it is when we write, so a concurrent setView is not reverted.
+  await update($, snapshot, (cur) => ({ ...snap, view: cur?.view ?? 'today', summaryDay: cur?.summaryDay ?? null }))
 }
 
 const failure = (err: unknown): string =>

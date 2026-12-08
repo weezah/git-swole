@@ -66,9 +66,11 @@ export async function handlePrompt($: Dollar): Promise<void> {
       await safeRefresh($)
       await setView($, 'summary', r.offerSummaryFor)
     }
-    if (r.surfaced !== null) await toastSet($, ctx, r.surfaced)
+    if (r.surfaced !== null) {
+      try { await toastSet($, ctx, r.surfaced) } catch { /* a failed toast must not skip the rest */ }
+    }
     if (r.waterDue && (await markWaterReminded(ctx))) {
-      $.ui.toast('💧 Time for a glass of water', { place: 'bar', key: 'workout-water' })
+      try { $.ui.toast('💧 Time for a glass of water', { place: 'bar', key: 'workout-water' }) } catch { /* ignore */ }
     }
     // Long-task mode only; skipped if the turn already finished while we worked.
     if (ctx.config.pacing.mode === 'long-task' && turn === generation) {

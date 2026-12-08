@@ -23,10 +23,12 @@ const PANE = {
 } as const
 
 const broken = { read: false }
+const slow: { ms: number; sleep: ((ms: number) => Promise<void>) | null } = { ms: 0, sleep: null }
 function bindFs(on: any, fs: MemoryFs) {
   const answer = (fn: (e: any) => Promise<unknown>, op?: 'read') => async (_: unknown, e: any) => {
     try {
       if (op !== undefined && broken[op]) throw new Error('EIO disk on fire')
+      if (op === 'read' && slow.ms > 0 && slow.sleep !== null) await slow.sleep(slow.ms)
       return { value: await fn(e) }
     } catch (err) { return { deny: (err as Error).message } }
   }
@@ -43,6 +45,7 @@ async function setup(
   o: { patch?: (s: State) => Partial<State>; config?: Partial<Config>; placed?: boolean; history?: HistoryEvent[] } = {},
 ) {
   broken.read = false
+  slow.ms = 0
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
   on('command.register', () => ({ value: { command: 'workout' } }))
@@ -65,6 +68,7 @@ async function setup(
   bindFs(on, fs)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await clock.settle()
+  slow.sleep = (ms) => clock.sleep(ms)
   return { storage, clock, fs, toasts, cfg }
 }
 const submit = async ($: any, clock: any, text = 'hello there') => {
@@ -188,4 +192,51 @@ test('summaryMarkdown format', () => {
   expect(md).toContain('🔥 Streak: 4 days')
   expect(md).toContain('Next: Push-ups 10 → 11')
   expect(summaryMarkdown({ byExercise: [], water: 0, done: 0, skipped: 0, snoozed: 0 }, '2026-12-07', 0, [], plan)).not.toContain('Next:')
+})
+
+const LT = { pacing: { mode: 'long-task', seconds: 60 } } as const
+
+test('a subagent turn.complete does not cancel the main turn timer', async ($, on) => {
+  const { clock, storage, cfg } = await setup($, on, { config: LT, placed: false })
+  await submit($, clock)
+  await clock.advance(20_000)
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'sub', agentId: 'agent-1', reason: 'answer' })
+  await clock.advance(41_000)
+  expect((await storage.loadState(cfg)).pending).not.toBeNull()
+})
+
+test('slash commands are not prompts: no count, no timer', async ($, on) => {
+  const { clock, storage, cfg } = await setup($, on, { config: LT })
+  await $.prompt.submit({ text: '/workout', command: { name: 'workout', args: '' } } as any)
+  await clock.advance(120_000)
+  const s = await storage.loadState(cfg)
+  expect(s.promptsSinceLast).toBe(0)
+  expect(s.pending).toBeNull()
+})
+
+test('a prompt delivered into a running turn neither counts nor restarts the timer', async ($, on) => {
+  const { clock, storage, cfg } = await setup($, on, { config: LT })
+  await submit($, clock)
+  await clock.advance(30_000)
+  await $.prompt.submit({ text: 'more', turnId: 'running' } as any)
+  await clock.settle()
+  expect((await storage.loadState(cfg)).promptsSinceLast).toBe(1)
+  await clock.advance(31_000) // 61 s after the first prompt: the original timer still fires
+  expect((await storage.loadState(cfg)).pending).not.toBeNull()
+})
+
+test('a poll refresh that finishes after the summary was set keeps the summary view', async ($, on) => {
+  const ex = plan.exercises[0]!
+  const { clock, storage, cfg } = await setup($, on, {
+    patch: () => ({ day: YESTERDAY }),
+    history: [{ t: NOW - 86_400_000, day: YESTERDAY, action: 'done', exerciseId: ex.id, group: ex.group, amount: 10, unit: 'reps' }],
+  })
+  await storage.mutateState(cfg, (s) => ({ state: { ...s }, result: null })) // bump the version
+  slow.ms = 5000
+  await clock.advance(3000) // poll starts a refresh that stalls on its first read
+  slow.ms = 0
+  await submit($, clock) // summary offered while that refresh is in flight
+  await clock.advance(6000) // the stalled refresh completes
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ type: 'Markdown', text: /🏁/ })).toBeTruthy()
 })

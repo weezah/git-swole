@@ -22,7 +22,24 @@ claude plugin install git-swole --marketplace weezah/git-swole
 
 In the Claude desktop app (Code tab): click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `weezah/git-swole`, then **Add plugin**.
 
-Installed at the user scope, it runs in every Claude Code session on your computer, terminal and desktop app alike. They all share the same workout, so you never get double sets.
+Prefer two steps? Add the marketplace first, then install from it:
+
+```
+/plugin marketplace add weezah/git-swole
+/plugin install git-swole@git-swole
+```
+
+Installed at the user scope, it runs in every Claude Code session on your computer, terminal and desktop app alike. They all share the same workout, so you never get double sets. Start a new session after installing to see the pane.
+
+### Update or uninstall
+
+```
+claude plugin marketplace update git-swole   # fetch the latest from GitHub
+claude plugin update git-swole               # install it
+claude plugin uninstall git-swole            # remove the mod
+```
+
+Restart your Claude sessions after an update. Uninstalling keeps your data in `~/.git-swole`; delete that folder too if you want a clean slate.
 
 ### First run
 
@@ -36,6 +53,8 @@ The git-swole pane opens next to the chat. Pick:
 That's it. Keep working with Claude and a set shows up when it's due.
 
 ### Run from a local copy (for hacking on it)
+
+Uninstall the marketplace version first, or the mod loads twice.
 
 ```
 git clone https://github.com/weezah/git-swole.git ~/git-swole

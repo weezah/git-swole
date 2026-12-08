@@ -94,7 +94,7 @@ async function resolvePending($: Dollar, sub: 'done' | 'skip' | 'snooze'): Promi
   const ok = await act(ctx, p.exerciseId)
   await safeRefresh($)
   if (!ok) return 'Nothing pending, bro. Go hydrate.'
-  if (sub === 'done') return `${label(p.amount, p.unit)} ${name} done. Light weight, baby!`
+  if (sub === 'done') return `✓ ${label(p.amount, p.unit)} ${name} done. Light weight, baby!`
   if (sub === 'skip') return `Skipped ${name}. Skipping is a choice, bro. A weak one.`
   return `Snoozed ${name} for ${ctx.config.snoozeMinutes} min. Rest between sets, bro.`
 }

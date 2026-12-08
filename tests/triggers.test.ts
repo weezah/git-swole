@@ -182,9 +182,9 @@ test('summaryMarkdown format', () => {
   const md = summaryMarkdown(
     { byExercise: [{ exerciseId: ex.id, amount: 60, unit: 'seconds', sets: 2 }, { exerciseId: 'gone', amount: 5, unit: 'reps', sets: 1 }],
       water: 3, done: 3, skipped: 1, snoozed: 2 },
-    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan, 'Gains this week: T +  W x  T .  F +  S .  S .  M +',
+    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan, 'Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓',
   )
-  expect(md).toContain('Gains this week: T +  W x  T .  F +  S .  S .  M +')
+  expect(md).toContain('Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓')
   expect(md).toContain('## Monday, 2026-12-07')
   expect(md).toContain(`${ex.name}: 60 s (2 sets)`)
   expect(md).toContain('gone: 5 (1 sets)')
@@ -247,7 +247,7 @@ test('weekStrip: 7 days oldest to newest with weekday initials and history marks
   const use = (day: string): HistoryEvent => ({ t: 0, day, action: 'usage' })
   // Mon 12-07 is the summary day; today is Tue 12-08. Target 2, threshold 50% -> 1 set counts.
   const events = [use('2026-12-01'), done('2026-12-01'), use('2026-12-02'), use('2026-12-07'), done('2026-12-07')]
-  expect(weekStrip(events, '2026-12-07', '2026-12-08', 2, 0.5)).toBe('Gains this week: T +  W x  T .  F .  S .  S .  M +')
+  expect(weekStrip(events, '2026-12-07', '2026-12-08', 2, 0.5)).toBe('Gains this week: T ✓  W ✗  T –  F –  S –  S –  M ✓')
 })
 
 test('the daily summary shows the week strip and the progression change made at its rollover', async ($, on) => {
@@ -263,7 +263,7 @@ test('the daily summary shows the week strip and the progression change made at 
   expect((await storage.loadState(cfg)).lastProgression).toEqual([{ id: ex.id, from: 10, to: 11, day: YESTERDAY }])
   await submit($, clock)
   const ui = await $.ui.mount(PANE)
-  expect(await ui.find({ type: 'Markdown', text: /Gains this week: (\S [+x.]  ){6}\S [+x.]/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Markdown', text: /Gains this week: (\S [✓✗–]  ){6}\S [✓✗–]/ })).toBeTruthy()
   expect(await ui.find({ type: 'Markdown', text: new RegExp(`Next: ${ex.name} 10 → 11`) })).toBeTruthy()
 })
 

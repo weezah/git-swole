@@ -164,7 +164,7 @@ test('custom strings: control characters stripped, name cut to 40, odd glyph rep
   expect([...a.name].length).toBe(40)
   expect(a.name.startsWith('Desk march[31m')).toBe(true)
   expect(a.glyph).toBe('🚶')
-  expect(v.plan.exercises.find((x) => x.id === 'desk-hop')!.glyph).toBe('-')
+  expect(v.plan.exercises.find((x) => x.id === 'desk-hop')!.glyph).toBe('•')
 })
 
 test('custom ids must be 1-40 lowercase letters, digits or dashes', () => {

@@ -199,7 +199,7 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
       <Box>
         {LIMITS.map(({ limit, label }) => {
           const on = form.limits.includes(limit)
-          return <Button key={`limit-${limit}`} label={`${on ? '[x]' : '[ ]'} ${label}`}
+          return <Button key={`limit-${limit}`} label={`${on ? '☑' : '☐'} ${label}`}
             variant={on ? 'primary' : undefined} onPress={() => setLimit($, limit)} />
         })}
       </Box>

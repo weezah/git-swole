@@ -34,7 +34,7 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 
 ## Commands
 
-Example replies: `12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Skipping is a choice, bro. A weak one.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
+Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Skipping is a choice, bro. A weak one.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
 
 `/swole <subcommand>` (no subcommand = `today`):
 
@@ -58,13 +58,13 @@ Example replies: `12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Ski
 Shown once at your first prompt of a new day, for your last active day (a day you never used Claude doesn't replace it), and any time with `/swole today`. It lists sets per exercise, water, skipped and snoozed counts, a week strip, your streak, and any progression change made when that day ended:
 
 ```
-Gains this week: T +  W x  T .  F +  S .  S .  M +
+Gains this week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓
 3-day streak. Unstoppable. Possibly unhinged.
 
 Next: Desk push-ups 12 → 13. Progressive overload, bro.
 ```
 
-The week strip is the 7 days ending on the summary day, oldest first, by weekday initial, with the same marks as `/swole history`: `+` counted, `x` missed (a day you used Claude but stayed under the threshold), `.` neutral (no usage, paused, or today so far).
+The week strip is the 7 days ending on the summary day, oldest first, by weekday initial, with the same marks as `/swole history`: ✓ counted, ✗ missed (a day you used Claude but stayed under the threshold), – neutral (no usage, paused, or today so far).
 
 ## Behavior
 

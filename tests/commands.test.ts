@@ -126,11 +126,11 @@ test('history: one line per day, newest first, with marks', async ($, on) => {
   })
   const lines = (await run($, clock, 'history')).split('\n')
   expect(lines.length).toBe(7)
-  expect(lines[0]).toBe(`${TODAY} 0/8 💧0 .`)
-  expect(lines[1]).toBe(`${dayAgo(1)} 4/8 💧1 +`)
-  expect(lines[2]).toBe(`${dayAgo(2)} 1/8 💧0 x`)
-  expect(lines[3]).toBe(`${dayAgo(3)} 0/8 💧0 .`)
-  expect(lines[4]).toBe(`${dayAgo(4)} 0/8 💧0 .`)
+  expect(lines[0]).toBe(`${TODAY} 0/8 💧0 –`)
+  expect(lines[1]).toBe(`${dayAgo(1)} 4/8 💧1 ✓`)
+  expect(lines[2]).toBe(`${dayAgo(2)} 1/8 💧0 ✗`)
+  expect(lines[3]).toBe(`${dayAgo(3)} 0/8 💧0 –`)
+  expect(lines[4]).toBe(`${dayAgo(4)} 0/8 💧0 –`)
 })
 
 test('history N: default 7, clamped to 1-90, junk falls back to 7', async ($, on) => {
@@ -144,7 +144,7 @@ test('history N: default 7, clamped to 1-90, junk falls back to 7', async ($, on
 test('historyMarkdown matches streak rules', () => {
   const events = [ev('usage', '2026-12-07'), doneEv('2026-12-07'), ev('usage', '2026-12-06')]
   const md = historyMarkdown(events, '2026-12-08', 3, 2, 0.5)
-  expect(md.split('\n')).toEqual(['2026-12-08 0/2 💧0 .', '2026-12-07 1/2 💧0 +', '2026-12-06 0/2 💧0 x'])
+  expect(md.split('\n')).toEqual(['2026-12-08 0/2 💧0 –', '2026-12-07 1/2 💧0 ✓', '2026-12-06 0/2 💧0 ✗'])
 })
 
 test('pause then a due prompt surfaces nothing; resume brings it back', async ($, on) => {
@@ -170,7 +170,7 @@ test('done / skip / snooze act on the pending set', async ($, on) => {
   expect(await run($, a.clock, 'snooze')).toContain('Snoozed Push-ups for 10 min')
   expect((await a.storage.loadState(a.cfg)).pending?.snoozedUntil).toBe(NOW + 10 * MIN)
   expect(await run($, a.clock, 'snooze')).toContain('Already snoozed')
-  expect(await run($, a.clock, 'done')).toContain('12 Push-ups done') // a snoozed set can be done early
+  expect(await run($, a.clock, 'done')).toContain('✓ 12 Push-ups done') // a snoozed set can be done early
   expect(await run($, a.clock, 'skip')).toContain('Nothing pending')
 })
 
@@ -182,7 +182,7 @@ test('skip works on a snoozed set', async ($, on) => {
 
 test('done records the set and refreshes the pane', async ($, on) => {
   const a = await setup($, on, { patch: () => pending() })
-  expect(await run($, a.clock, 'done')).toContain('12 Push-ups done')
+  expect(await run($, a.clock, 'done')).toContain('✓ 12 Push-ups done')
   const s = await a.storage.loadState(a.cfg)
   expect(s.pending).toBe(null)
   expect(s.resolvedToday).toBe(1)
@@ -250,7 +250,7 @@ test('config shows the path and config even when state.json is broken', async ($
 test('history works with a broken state.json, and a broken history file is an error, not an empty list', async ($, on) => {
   const { clock } = await setup($, on, { history: [ev('usage', dayAgo(1)), doneEv(dayAgo(1))] })
   broken.path = /state\.json$/
-  expect((await run($, clock, 'history 3')).split('\n')[1]).toBe(`${dayAgo(1)} 1/8 💧0 x`)
+  expect((await run($, clock, 'history 3')).split('\n')[1]).toBe(`${dayAgo(1)} 1/8 💧0 ✗`)
   broken.path = /history-.*\.jsonl$/
   expect(await run($, clock, 'history')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)
   expect(await run($, clock, 'today')).toMatch(/^git-swole dropped the bar: couldn't read ~\/\.claude-workout \(.*EIO disk on fire.*\)$/)

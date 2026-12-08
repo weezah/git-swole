@@ -22,7 +22,7 @@ export function nextText(snap: Snapshot, now: number): string {
   if (plan.exercises.length === 0) return 'No exercises match your limits, bro — run /swole setup'
   const p = state.pending
   if (p !== null && p.snoozedUntil !== null && p.snoozedUntil > now) return `Resting between sets. Next set in ${mins(p.snoozedUntil - now)} min`
-  if (state.resolvedToday >= capFor(config, plan)) return 'Daily gains: secured 🏆 Go touch grass'
+  if (state.resolvedToday >= capFor(config, plan)) return 'Daily gains: secured. Go touch grass'
   const pace = config.pacing
   if (pace.mode === 'time') {
     const ref = state.lastResolvedAt ?? dayStart(state.day, config.dayStartsAtHour)
@@ -73,12 +73,12 @@ export async function Pane($: any, e: any) {
     <Box flexDirection="column">
       <Box>
         <Text bold>Today's Gains</Text>
-        <Text>  🔥 {snap.streak}</Text>
+        <Text>  streak {snap.streak}</Text>
       </Box>
       {actionable && p !== null ? (
         <Box flexDirection="column">
           <Text dimColor>{p.group}</Text>
-          <Text>{ex?.glyph ?? ''} {p.amount} {p.unit === 'seconds' ? 's ' : ''}{ex?.name ?? p.exerciseId}</Text>
+          <Text>{p.amount} {p.unit === 'seconds' ? 's ' : ''}{ex?.name ?? p.exerciseId}</Text>
           <ActionButtons
             ui={{ Box, Button, Text }}
             onDone={run(done)}
@@ -89,7 +89,7 @@ export async function Pane($: any, e: any) {
       ) : (
         <Text dimColor>{nextText(snap, now)}</Text>
       )}
-      <Text>Sets {state.resolvedToday} / {cap} 💪</Text>
+      <Text>Sets {state.resolvedToday} / {cap}</Text>
       <Progress label="Gains" value={state.resolvedToday} max={cap} />
       {rows.map((g) => {
         const share = totalWeight === 0 ? 0 : Math.ceil(((plan.groupWeights[g] ?? 0) / totalWeight) * cap)
@@ -199,7 +199,7 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
       <Box>
         {LIMITS.map(({ limit, label }) => {
           const on = form.limits.includes(limit)
-          return <Button key={`limit-${limit}`} label={`${on ? '☑' : '☐'} ${label}`}
+          return <Button key={`limit-${limit}`} label={`${on ? '[x]' : '[ ]'} ${label}`}
             variant={on ? 'primary' : undefined} onPress={() => setLimit($, limit)} />
         })}
       </Box>

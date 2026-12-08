@@ -16,11 +16,11 @@ export function ActionButtons(
   return (
     <Box flexDirection="column">
       <Box>
-        <Button key="done" label="✓" hotkey="d" hover={hover('done')} onPress={onDone} />
+        <Button key="done" label="done" hotkey="d" hover={hover('done')} onPress={onDone} />
         <Text> </Text>
-        <Button key="snooze" label="⏱" hotkey="s" hover={hover('snooze')} onPress={onSnooze} />
+        <Button key="snooze" label="snooze" hotkey="s" hover={hover('snooze')} onPress={onSnooze} />
         <Text> </Text>
-        <Button key="skip" label="⏭" hotkey="k" hover={hover('skip')} onPress={onSkip} />
+        <Button key="skip" label="skip" hotkey="k" hover={hover('skip')} onPress={onSkip} />
       </Box>
       <Text dimColor>d done · s snooze · k skip (leg day)</Text>
     </Box>

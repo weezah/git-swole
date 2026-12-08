@@ -158,7 +158,7 @@ const MAX_GLYPH = 4
 /**
  * Library ids keep the library's own name, glyph, group, unit and tags (only the amounts are
  * the model's), so relabelling can't slip an exercise past a limit. Other exercises get their
- * strings bounded: control characters stripped, name cut to 40, an odd glyph replaced by '•'.
+ * strings bounded: control characters stripped, name cut to 40, an odd glyph replaced by '-'.
  */
 function normalizeExercise(e: unknown): unknown {
   if (!isRec(e)) return e
@@ -169,7 +169,7 @@ function normalizeExercise(e: unknown): unknown {
   const out: Record<string, unknown> = { ...e }
   if (typeof e.name === 'string') out.name = [...e.name.replace(CONTROL, '').trim()].slice(0, MAX_NAME).join('')
   const glyph = typeof e.glyph === 'string' ? e.glyph.replace(CONTROL, '').trim() : ''
-  out.glyph = glyph !== '' && [...glyph].length <= MAX_GLYPH ? glyph : '•'
+  out.glyph = glyph !== '' && [...glyph].length <= MAX_GLYPH ? glyph : '-'
   return out
 }
 

@@ -12,11 +12,11 @@ function weekday(day: string): string {
   return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''
 }
 
-const MARK = { counted: '✓', broken: '✗', neutral: '–' } as const
+const MARK = { counted: '+', broken: 'x', neutral: '.' } as const
 
 /**
  * The 7 days ending at `endDay`, oldest first: weekday initial and the same mark as
- * historyMarkdown (✓ counted, ✗ broken, – neutral). `today` is the real today (never broken).
+ * historyMarkdown (+ counted, x broken, . neutral). `today` is the real today (never broken).
  */
 export function weekStrip(
   events: HistoryEvent[], endDay: string, today: string, setTarget: number, threshold: number,
@@ -36,7 +36,7 @@ export function summaryMarkdown(
   progressionChanges: ProgressionChange[], plan: Plan, week: string,
 ): string {
   const nameOf = (id: string) => plan.exercises.find((x) => x.id === id)?.name ?? id
-  const lines = [`## 🏁 ${weekday(day)}, ${day} — gains report`, '']
+  const lines = [`## ${weekday(day)}, ${day} — gains report`, '']
   for (const r of summary.byExercise) {
     lines.push(`- ${nameOf(r.exerciseId)}: ${r.amount}${r.unit === 'seconds' ? ' s' : ''} (${r.sets} sets)`)
   }

@@ -139,6 +139,10 @@ npx -y -p typescript@5 tsc -p . # type-check
 
 Type-check needs `.claude-plugin/types/claude-code/index.d.ts` (gitignored). If missing, copy the engine's bundled `types/claude-code.d.ts` there (path is in the plugin-authoring skill docs).
 
+### Releasing
+
+Bump `version` in `.claude-plugin/plugin.json` with every push you want people to get. `claude plugin update git-swole` only installs a new copy when that version changes; pushing new code under the same version leaves installed copies as they were.
+
 ## Manual check
 
 Not automated; run it yourself. First, if `~/.git-swole` exists, back it up: `mv ~/.git-swole ~/.git-swole.bak` (restore afterwards).

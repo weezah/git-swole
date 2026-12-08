@@ -8,8 +8,8 @@ import { dayKey } from '../core/day'
 import { defaultConfig, emptyState } from '../core/validate'
 import { premadePlan } from '../core/plans'
 import { capFor } from '../core/pacing'
-import { daySummary, streak } from '../core/stats'
-import { summaryMarkdown } from '../ui/text'
+import { streak } from '../core/stats'
+import { dayReport, reportSince } from '../ui/text'
 import { rollover } from './actions'
 import type { Ctx } from './actions'
 
@@ -24,7 +24,7 @@ export type Snapshot = {
 }
 
 export const snapshot = atom({ plugin: 'workout-breaks', key: 'snapshot' } as const, null, {
-  shape: 'snapshot-2',
+  shape: 'snapshot-3',
 })
 
 // The state scan wants the atom declared in the file that reads it, so the pane
@@ -202,8 +202,9 @@ export async function loadSummaryMarkdown($: Dollar, snap: Snapshot): Promise<st
   if (day === null) return ''
   try {
     const st = await getStorage($)
-    const events = await st.readHistory(day)
-    return summaryMarkdown(daySummary(events, day), day, snap.streak, [], snap.plan)
+    const events = await st.readHistory(reportSince(day))
+    const today = dayKey(await nowOf($), snap.config.dayStartsAtHour)
+    return dayReport(events, day, today, snap.streak, snap)
   } catch (err) {
     return failure(err)
   }

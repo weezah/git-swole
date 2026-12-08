@@ -25,7 +25,12 @@ export type State = { version: 1; day: string; pending: Pending | null
   doneByGroup: Partial<Record<Group, number>>; lastGroup: Group | null
   lastDoneAt: Record<string, number>; progress: Record<string, number> /* exerciseId → current amount */
   lastProgressionDay: string | null; water: { count: number; lastAt: number | null; remindedAt: number | null }
-  pausedDay: string | null; summaryOfferedFor: string | null; summaryDueFor: string | null; usageLoggedDay: string | null }
+  pausedDay: string | null; summaryOfferedFor: string | null; summaryDueFor: string | null; usageLoggedDay: string | null
+  /** What the latest progression step changed; `day` is the day whose summary reports it. */
+  lastProgression: ProgressionStep[]
+  /** The level `progress` was earned at; a different config.level resets progress. null = not yet recorded. */
+  progressLevel: Level | null }
+export type ProgressionStep = { id: string; from: number; to: number; day: string }
 export type HistoryAction = 'shown' | 'done' | 'skip' | 'snooze' | 'water' | 'pause' | 'usage'
 export type HistoryEvent = { t: number; day: string; action: HistoryAction
   exerciseId?: string; group?: Group; amount?: number; unit?: Unit }

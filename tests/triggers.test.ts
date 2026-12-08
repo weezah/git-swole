@@ -6,7 +6,7 @@ import { defaultConfig, emptyState } from '../src/core/validate'
 import { premadePlan } from '../src/core/plans'
 import { dayKey } from '../src/core/day'
 import { markWaterReminded } from '../src/app/actions'
-import { summaryMarkdown } from '../src/ui/text'
+import { summaryMarkdown, weekStrip } from '../src/ui/text'
 import type { Config, HistoryEvent, State } from '../src/core/types'
 
 const HOME = '/home/u'
@@ -131,7 +131,7 @@ test('new day shows the summary view once', async ($, on) => {
     ({ t: NOW - 86_400_000, day: YESTERDAY, action, ...extra })
   const ex = plan.exercises[0]!
   const { clock, storage, cfg } = await setup($, on, {
-    patch: () => ({ day: YESTERDAY, summaryDueFor: null }),
+    patch: () => ({ day: YESTERDAY, summaryDueFor: null, usageLoggedDay: YESTERDAY }),
     history: [
       ev('done', { exerciseId: ex.id, group: ex.group, amount: 10, unit: 'reps' }),
       ev('done', { exerciseId: ex.id, group: ex.group, amount: 10, unit: 'reps' }),
@@ -182,8 +182,9 @@ test('summaryMarkdown format', () => {
   const md = summaryMarkdown(
     { byExercise: [{ exerciseId: ex.id, amount: 60, unit: 'seconds', sets: 2 }, { exerciseId: 'gone', amount: 5, unit: 'reps', sets: 1 }],
       water: 3, done: 3, skipped: 1, snoozed: 2 },
-    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan,
+    '2026-12-07', 4, [{ name: 'Push-ups', from: 10, to: 11 }], plan, 'Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓',
   )
+  expect(md).toContain('Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓')
   expect(md).toContain('🏁 Monday, 2026-12-07')
   expect(md).toContain(`${ex.name}: 60 s (2 sets)`)
   expect(md).toContain('gone: 5 (1 sets)')
@@ -191,7 +192,7 @@ test('summaryMarkdown format', () => {
   expect(md).toContain('Skipped 1 · snoozed 2')
   expect(md).toContain('🔥 Streak: 4 days')
   expect(md).toContain('Next: Push-ups 10 → 11')
-  expect(summaryMarkdown({ byExercise: [], water: 0, done: 0, skipped: 0, snoozed: 0 }, '2026-12-07', 0, [], plan)).not.toContain('Next:')
+  expect(summaryMarkdown({ byExercise: [], water: 0, done: 0, skipped: 0, snoozed: 0 }, '2026-12-07', 0, [], plan, '')).not.toContain('Next:')
 })
 
 const LT = { pacing: { mode: 'long-task', seconds: 60 } } as const
@@ -228,7 +229,7 @@ test('a prompt delivered into a running turn neither counts nor restarts the tim
 test('a poll refresh that finishes after the summary was set keeps the summary view', async ($, on) => {
   const ex = plan.exercises[0]!
   const { clock, storage, cfg } = await setup($, on, {
-    patch: () => ({ day: YESTERDAY }),
+    patch: () => ({ day: YESTERDAY, usageLoggedDay: YESTERDAY }),
     history: [{ t: NOW - 86_400_000, day: YESTERDAY, action: 'done', exerciseId: ex.id, group: ex.group, amount: 10, unit: 'reps' }],
   })
   await storage.mutateState(cfg, (s) => ({ state: { ...s }, result: null })) // bump the version
@@ -239,4 +240,29 @@ test('a poll refresh that finishes after the summary was set keeps the summary v
   await clock.advance(6000) // the stalled refresh completes
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Markdown', text: /🏁/ })).toBeTruthy()
+})
+
+test('weekStrip: 7 days oldest to newest with weekday initials and history marks', () => {
+  const done = (day: string): HistoryEvent => ({ t: 0, day, action: 'done', exerciseId: 'x', group: 'push', amount: 1, unit: 'reps' })
+  const use = (day: string): HistoryEvent => ({ t: 0, day, action: 'usage' })
+  // Mon 12-07 is the summary day; today is Tue 12-08. Target 2, threshold 50% -> 1 set counts.
+  const events = [use('2026-12-01'), done('2026-12-01'), use('2026-12-02'), use('2026-12-07'), done('2026-12-07')]
+  expect(weekStrip(events, '2026-12-07', '2026-12-08', 2, 0.5)).toBe('Week: T ✓  W ✗  T –  F –  S –  S –  M ✓')
+})
+
+test('the daily summary shows the week strip and the progression change made at its rollover', async ($, on) => {
+  const ex = plan.exercises[0]!
+  const at = (day: string, action: HistoryEvent['action']): HistoryEvent =>
+    ({ t: NOW - 86_400_000, day, action, exerciseId: ex.id, group: ex.group, amount: 10, unit: ex.unit })
+  const twoDaysAgo = dayKey(NOW - 2 * 86_400_000, 4)
+  const { clock, storage, cfg } = await setup($, on, {
+    config: { progression: true },
+    patch: () => ({ day: YESTERDAY, summaryDueFor: null, usageLoggedDay: YESTERDAY, progress: { [ex.id]: 10 } }),
+    history: [at(twoDaysAgo, 'shown'), at(twoDaysAgo, 'done'), at(YESTERDAY, 'usage'), at(YESTERDAY, 'shown'), at(YESTERDAY, 'done')],
+  })
+  expect((await storage.loadState(cfg)).lastProgression).toEqual([{ id: ex.id, from: 10, to: 11, day: YESTERDAY }])
+  await submit($, clock)
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ type: 'Markdown', text: /Week: (\S [✓✗–]  ){6}\S [✓✗–]/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Markdown', text: new RegExp(`Next: ${ex.name} 10 → 11`) })).toBeTruthy()
 })

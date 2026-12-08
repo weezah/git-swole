@@ -1,6 +1,6 @@
 import { GROUPS } from './types'
 import type {
-  Config, Exercise, Goal, Group, Level, Limit, Pacing, Pending, Plan, State, Tag, Unit,
+  Config, Exercise, Goal, Group, Level, Limit, Pacing, Pending, Plan, ProgressionStep, State, Tag, Unit,
 } from './types'
 import { filterByLimits } from './plans'
 
@@ -202,6 +202,7 @@ export function emptyState(day: string): State {
     resolvedToday: 0, doneByGroup: {}, lastGroup: null, lastDoneAt: {}, progress: {},
     lastProgressionDay: null, water: { count: 0, lastAt: null, remindedAt: null },
     pausedDay: null, summaryOfferedFor: null, summaryDueFor: null, usageLoggedDay: null,
+    lastProgression: [], progressLevel: null,
   }
 }
 
@@ -218,6 +219,34 @@ function validPending(v: unknown): v is Pending {
     && oneOf(UNIT_LIST, v.unit) && isNum(v.shownAt) && nullOr(v.snoozedUntil, isNum)
 }
 
+function validSteps(v: unknown): v is ProgressionStep[] {
+  return Array.isArray(v) && v.every((x) => isRec(x) && isStr(x.id) && isNum(x.from) && isNum(x.to) && isStr(x.day))
+}
+
+/** Fields added after the first release: missing or invalid -> default, never a reset of the rest. */
+function laterFields(input: Rec): Pick<State, 'summaryDueFor' | 'lastProgression' | 'progressLevel'> {
+  return {
+    summaryDueFor: isStr(input.summaryDueFor) ? input.summaryDueFor : null,
+    lastProgression: validSteps(input.lastProgression) ? input.lastProgression : [],
+    progressLevel: oneOf(LEVEL_LIST, input.progressLevel) ? input.progressLevel : null,
+  }
+}
+
+/**
+ * When the state as a whole is invalid the day's counters reset, but what was earned over
+ * weeks (progress and its bookkeeping) is kept field by field if each is valid.
+ */
+function salvage(input: Rec, day: string): State {
+  const s = emptyState(day)
+  if (numMap(input.progress, () => true)) s.progress = input.progress as Record<string, number>
+  if (numMap(input.lastDoneAt, () => true)) s.lastDoneAt = input.lastDoneAt as Record<string, number>
+  if (isStr(input.lastProgressionDay)) s.lastProgressionDay = input.lastProgressionDay
+  const later = laterFields(input)
+  s.progressLevel = later.progressLevel
+  s.lastProgression = later.lastProgression
+  return s
+}
+
 export function parseState(input: unknown, day: string): State {
   if (!isRec(input)) return emptyState(day)
   const w = input.water
@@ -231,5 +260,5 @@ export function parseState(input: unknown, day: string): State {
     && nullOr(input.lastProgressionDay, isStr)
     && isRec(w) && isCount(w.count) && nullOr(w.lastAt, isNum) && nullOr(w.remindedAt, isNum)
     && nullOr(input.pausedDay, isStr) && nullOr(input.summaryOfferedFor, isStr) && (input.summaryDueFor === undefined || nullOr(input.summaryDueFor, isStr)) && nullOr(input.usageLoggedDay, isStr)
-  return ok ? ({ ...input, summaryDueFor: input.summaryDueFor ?? null } as unknown as State) : emptyState(day)
+  return ok ? ({ ...input, ...laterFields(input) } as unknown as State) : salvage(input, day)
 }

@@ -163,14 +163,14 @@ test('rollover clears pending and offers summary once', async () => {
 test('rollover offers the last active day after several days', async () => {
   const now = new Date(2026, 11, 8, 9, 0).getTime()
   const { a } = setup(now)
-  await seed(a, { day: '2026-12-04' })
+  await seed(a, { day: '2026-12-04', usageLoggedDay: '2026-12-04' })
   expect((await onPrompt(a)).offerSummaryFor).toBe('2026-12-04')
 })
 
 test('rollState applies progression only when due', () => {
   const ex = plan.exercises[0]!
   const evs = [1, 2].flatMap((i) => (['shown', 'done'] as const).map((action) => ({ t: i, day: '2026-12-05', action, exerciseId: ex.id, group: ex.group })))
-  const prev: State = { ...emptyState('2026-12-07'), lastProgressionDay: null }
+  const prev: State = { ...emptyState('2026-12-07'), lastProgressionDay: null, usageLoggedDay: '2026-12-07' }
   const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
   expect(on.state.progress[ex.id]).toBeGreaterThan(ex.base[plan.level])
   expect(on.state.lastProgressionDay).toBe('2026-12-08')
@@ -216,7 +216,7 @@ test('pause blocks surfacing until resume', async () => {
 test('next-day drinkWater then onPrompt still offers the summary exactly once across two tabs', async () => {
   const now = new Date(2026, 11, 8, 9, 0).getTime()
   const { fs, a, b } = setup(now)
-  await seed(a, { day: '2026-12-07' })
+  await seed(a, { day: '2026-12-07', resolvedToday: 1 })
   expect(await drinkWater(a)).toBe(true)
   expect((await a.storage.loadState(cfg)).summaryDueFor).toBe('2026-12-07')
   const hook = forceConflict(fs, 2)
@@ -247,4 +247,33 @@ test('old state files without summaryDueFor parse as null', async () => {
   const { summaryDueFor: _drop, ...old } = { ...emptyState(today) }
   fs.files.set('/home/u/.claude-workout/state.json', JSON.stringify(old))
   expect((await a.storage.loadState(cfg)).summaryDueFor).toBe(null)
+})
+
+test('rollState: an idle day does not overwrite the summary still due for an active day', () => {
+  const opts = { config: cfg, plan, events: [], fetched: true }
+  const idle: State = { ...emptyState('2026-12-07'), summaryDueFor: '2026-12-05' }
+  expect(rollState(idle, '2026-12-08', opts).state.summaryDueFor).toBe('2026-12-05')
+  expect(rollState({ ...idle, summaryDueFor: null }, '2026-12-08', opts).state.summaryDueFor).toBe(null)
+  // any activity on the day rolled away makes it the summary day
+  for (const active of [
+    { usageLoggedDay: '2026-12-07' }, { resolvedToday: 1 }, { water: { count: 1, lastAt: 1, remindedAt: null } },
+  ] as Partial<State>[]) {
+    expect(rollState({ ...idle, ...active }, '2026-12-08', opts).state.summaryDueFor).toBe('2026-12-07')
+  }
+})
+
+test('rollState records what progression changed, for the summary of the day rolled away', () => {
+  const ex = plan.exercises[0]!
+  const evs = [1, 2].flatMap((i) => (['shown', 'done'] as const).map((action) => ({ t: i, day: '2026-12-05', action, exerciseId: ex.id, group: ex.group })))
+  const prev: State = { ...emptyState('2026-12-07'), usageLoggedDay: '2026-12-07', progress: { [ex.id]: 12 } }
+  const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
+  expect(on.state.lastProgression).toEqual([{ id: ex.id, from: 12, to: 13, day: '2026-12-07' }])
+  // an idle day rolled away: changes are filed under the summary day that is still due
+  const idle = rollState({ ...prev, usageLoggedDay: null, summaryDueFor: '2026-12-04' }, '2026-12-08',
+    { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
+  expect(idle.state.lastProgression.map((x) => x.day)).toEqual(['2026-12-04'])
+  // no progression at this rollover: the previous record is kept
+  const kept = rollState({ ...on.state, day: '2026-12-08', usageLoggedDay: '2026-12-08' }, '2026-12-09',
+    { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
+  expect(kept.state.lastProgression).toEqual(on.state.lastProgression)
 })

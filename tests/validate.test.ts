@@ -142,6 +142,7 @@ test('emptyState has the right shape', () => {
     resolvedToday: 0, doneByGroup: {}, lastGroup: null, lastDoneAt: {}, progress: {},
     lastProgressionDay: null, water: { count: 0, lastAt: null, remindedAt: null },
     pausedDay: null, summaryOfferedFor: null, summaryDueFor: null, usageLoggedDay: null,
+    lastProgression: [], progressLevel: null,
   })
 })
 
@@ -153,7 +154,42 @@ test("parseState('garbage') is emptyState; valid state round-trips; bad field re
     progress: { squat: 12 }, pending: { exerciseId: 'squat', group: 'legs', amount: 10, unit: 'reps', shownAt: 5, snoozedUntil: null },
   }
   expect(parseState(s, '2026-12-08')).toEqual(s)
-  expect(parseState({ ...s, resolvedToday: 'x' }, '2026-12-08')).toEqual(emptyState('2026-12-08'))
-  expect(parseState({ ...s, doneByGroup: { arms: 1 } }, '2026-12-08')).toEqual(emptyState('2026-12-08'))
-  expect(parseState({ ...s, pending: { exerciseId: 'a' } }, '2026-12-08')).toEqual(emptyState('2026-12-08'))
+  // a bad field resets the day's state, but progress survives (salvaged on its own)
+  const reset = { ...emptyState('2026-12-08'), progress: { squat: 12 } }
+  expect(parseState({ ...s, resolvedToday: 'x' }, '2026-12-08')).toEqual(reset)
+  expect(parseState({ ...s, doneByGroup: { arms: 1 } }, '2026-12-08')).toEqual(reset)
+  expect(parseState({ ...s, pending: { exerciseId: 'a' } }, '2026-12-08')).toEqual(reset)
+})
+
+test('parseState: older files without lastProgression / progressLevel get defaults', () => {
+  const { lastProgression: _a, progressLevel: _b, ...old } = { ...emptyState('2026-12-08'), progress: { squat: 12 } }
+  const s = parseState(old, '2026-12-08')
+  expect(s.lastProgression).toEqual([])
+  expect(s.progressLevel).toBe(null)
+  expect(s.progress).toEqual({ squat: 12 })
+  const lp = [{ id: 'squat', from: 10, to: 11, day: '2026-12-07' }]
+  const full = { ...emptyState('2026-12-08'), lastProgression: lp, progressLevel: 'advanced' }
+  expect(parseState(full, '2026-12-08')).toEqual(full)
+  expect(parseState({ ...full, progressLevel: 'expert' }, '2026-12-08').progressLevel).toBe(null)
+  expect(parseState({ ...full, lastProgression: [{ id: 1 }] }, '2026-12-08').lastProgression).toEqual([])
+})
+
+test('parseState salvages progress fields one by one when the state as a whole is invalid', () => {
+  const lp = [{ id: 'squat', from: 10, to: 11, day: '2026-12-07' }]
+  const bad = {
+    ...emptyState('2026-12-01'), resolvedToday: -1,
+    progress: { squat: 11 }, lastDoneAt: { squat: 99 }, lastProgressionDay: '2026-12-07',
+    progressLevel: 'intermediate', lastProgression: lp,
+  }
+  expect(parseState(bad, '2026-12-08')).toEqual({
+    ...emptyState('2026-12-08'),
+    progress: { squat: 11 }, lastDoneAt: { squat: 99 }, lastProgressionDay: '2026-12-07',
+    progressLevel: 'intermediate', lastProgression: lp,
+  })
+  // each salvaged field is checked on its own
+  const mixed = parseState({ ...bad, progress: { squat: 'x' }, lastDoneAt: 'nope' }, '2026-12-08')
+  expect(mixed.progress).toEqual({})
+  expect(mixed.lastDoneAt).toEqual({})
+  expect(mixed.progressLevel).toBe('intermediate')
+  expect(mixed.lastProgressionDay).toBe('2026-12-07')
 })

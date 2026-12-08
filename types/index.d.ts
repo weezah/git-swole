@@ -65,6 +65,8 @@ declare module 'claude-code' {
     summaryOfferedFor: string | null
     summaryDueFor: string | null
     usageLoggedDay: string | null
+    lastProgression: { id: string; from: number; to: number; day: string }[]
+    progressLevel: WorkoutLevel | null
   }
   type WorkoutSnapshot = {
     state: WorkoutState

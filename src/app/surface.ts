@@ -1,6 +1,7 @@
 import { dayKey, dayStart } from '../core/day'
 import { isDue } from '../core/pacing'
 import { pickNext } from '../core/scheduler'
+import { amountFor } from '../core/plans'
 import { progressionUpdates } from '../core/stats'
 import { emptyState, UNIT_BOUNDS } from '../core/validate'
 import type { Config, Group, HistoryEvent, Pending, Plan, State } from '../core/types'
@@ -20,10 +21,14 @@ function progressionDue(state: State, today: string, config: Config, plan: Plan)
   return days >= 7
 }
 
+const hadActivity = (s: State): boolean =>
+  s.usageLoggedDay === s.day || s.resolvedToday > 0 || s.water.count > 0
+
 /**
  * Pure. Builds the state for a new day from the previous one. `summaryDueFor`
- * is set to the previous active day (not literally "yesterday"); only onPrompt
- * consumes it. `fetched` says whether `events` was read successfully: progression
+ * is set to the day rolled away if it had activity, else left as it was (so it
+ * names the last active day, not literally "yesterday"); only onPrompt consumes it.
+ * A progression step is recorded in `lastProgression`. `fetched` says whether `events` was read successfully: progression
  * is skipped (and lastProgressionDay left alone) when it was not.
  * Returns the state unchanged if it is already `today`.
  */
@@ -37,10 +42,18 @@ export function rollState(
     lastDoneAt: { ...state.lastDoneAt },
     lastProgressionDay: state.lastProgressionDay,
     summaryOfferedFor: state.summaryOfferedFor,
-    summaryDueFor: state.day,
+    // An idle day (e.g. only a pane refresh wrote it) must not replace the active day still due.
+    summaryDueFor: hadActivity(state) ? state.day : state.summaryDueFor,
+    lastProgression: state.lastProgression,
+    progressLevel: state.progressLevel,
   }
   if (ctx.fetched && progressionDue(state, today, ctx.config, ctx.plan)) {
-    Object.assign(next.progress, progressionUpdates(ctx.events, today, ctx.plan, state))
+    const updates = progressionUpdates(ctx.events, today, ctx.plan, state)
+    // Filed under the day whose summary will report it: the summary still due, else the day rolled away.
+    const day = next.summaryDueFor ?? state.day
+    next.lastProgression = ctx.plan.exercises.filter((ex) => updates[ex.id] !== undefined)
+      .map((ex) => ({ id: ex.id, from: amountFor(ex, ctx.plan.level, state), to: updates[ex.id]!, day }))
+    Object.assign(next.progress, updates)
     next.lastProgressionDay = today
   }
   return { state: next }

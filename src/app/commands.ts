@@ -1,7 +1,6 @@
 import { dayKey } from '../core/day'
 import { capFor } from '../core/pacing'
-import { daySummary } from '../core/stats'
-import { historyMarkdown, summaryMarkdown } from '../ui/text'
+import { dayReport, historyMarkdown, reportSince } from '../ui/text'
 import { done, drinkWater, pause, resume, rollover, skip, snooze } from './actions'
 import type { Ctx } from './actions'
 import { buildSnapshot, failure, getStorage, makeCtx, nowOf, safeRefresh } from './session'
@@ -69,8 +68,8 @@ async function todayText($: Dollar): Promise<string> {
   const st = await getStorage($)
   const snap = await buildSnapshot(st, await nowOf($))
   const today = dayKey(await nowOf($), snap.config.dayStartsAtHour)
-  const events = await st.readHistory(today)
-  return summaryMarkdown(daySummary(events, today), today, snap.streak, [], snap.plan)
+  const events = await st.readHistory(reportSince(today))
+  return dayReport(events, today, today, snap.streak, snap)
 }
 
 async function historyText($: Dollar, arg: string | undefined): Promise<string> {

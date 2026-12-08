@@ -169,6 +169,13 @@ function validPacing(v: unknown): Pacing | null {
   return null
 }
 
+/** True only when goal, level and limits are each valid exactly as written (nothing was defaulted). */
+export function configFieldsValid(input: unknown): boolean {
+  if (!isRec(input)) return false
+  return oneOf(GOAL_LIST, input.goal) && oneOf(LEVEL_LIST, input.level)
+    && Array.isArray(input.limits) && input.limits.every((l) => oneOf(LIMIT_LIST, l))
+}
+
 export function validateConfig(input: unknown): Config {
   const d = defaultConfig()
   if (!isRec(input)) return d

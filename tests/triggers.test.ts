@@ -110,7 +110,7 @@ test('water toast fires once across two tabs', async () => {
   const b = createStorage(fs, HOME, { now: () => NOW })
   const base = { ...emptyState(TODAY), water: { count: 0, lastAt: NOW - 61 * MIN, remindedAt: null } }
   await a.mutateState(cfg, () => ({ state: base, result: null }))
-  const ctx = (storage: typeof a) => ({ storage, config: cfg, plan, now: NOW })
+  const ctx = (storage: typeof a) => ({ storage, config: cfg, configTrusted: true, plan, now: NOW })
   const results = await Promise.all([markWaterReminded(ctx(a)), markWaterReminded(ctx(b))])
   expect(results.filter(Boolean).length).toBe(1)
   expect((await a.loadState(cfg)).water.remindedAt).toBe(NOW)

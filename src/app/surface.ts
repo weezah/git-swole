@@ -7,7 +7,7 @@ import { emptyState, UNIT_BOUNDS } from '../core/validate'
 import type { Config, Group, HistoryEvent, Level, Pending, Plan, State } from '../core/types'
 import type { Storage } from '../io/storage'
 
-export type Ctx = { storage: Storage; config: Config; plan: Plan; now: number }
+export type Ctx = { storage: Storage; config: Config; configTrusted: boolean; plan: Plan; now: number }
 
 const DAY_MS = 86_400_000
 
@@ -93,7 +93,7 @@ export async function transact<T>(
   const today = dayKey(ctx.now, ctx.config.dayStartsAtHour)
   const { events, fetched } = await prefetchEvents(ctx, today)
   const out = await ctx.storage.mutateState(ctx.config, (cur) => {
-    const leveled = matchLevel(cur, ctx.config.level)
+    const leveled = ctx.configTrusted ? matchLevel(cur, ctx.config.level) : cur
     const rolled = rollState(leveled, today, { config: ctx.config, plan: ctx.plan, events, fetched })
     const log: HistoryEvent[] = []
     const r = step(rolled.state, (e) => log.push({ ...e, t: ctx.now, day: today }))

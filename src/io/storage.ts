@@ -2,13 +2,15 @@ import type { Config, HistoryEvent, Plan, State } from '../core/types'
 import type { FsLike } from './fs-like'
 import { dayKey } from '../core/day'
 import { premadePlan } from '../core/plans'
-import { emptyState, parseState, validateConfig, validatePlan, defaultConfig } from '../core/validate'
+import { emptyState, parseState, validateConfig, configFieldsValid, validatePlan, defaultConfig } from '../core/validate'
 
 export type Storage = {
   dir: string
-  loadConfig(): Promise<Config>
+  /** `trusted`: config.json was read and its goal, level and limits were valid as written. `broken`: the file exists but is not trusted. */
+  loadConfig(): Promise<{ config: Config; trusted: boolean; broken: boolean }>
   saveConfig(c: Config): Promise<void>
-  loadPlan(config: Config): Promise<{ plan: Plan; notice: string | null }>
+  /** Untrusted config: the plan on disk is used as-is (no premade rebuild, no limits notice). */
+  loadPlan(config: Config, trusted: boolean): Promise<{ plan: Plan; notice: string | null }>
   savePlan(p: Plan): Promise<void>
   loadState(config: Config): Promise<State>
   mutateState<T>(config: Config, fn: (s: State) => { state: State; result: T } | null): Promise<T | null>
@@ -116,9 +118,15 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
     dir,
     async loadConfig() {
       const text = await readOrNull(path('config.json'))
-      if (text === null) return defaultConfig()
+      if (text === null) {
+        // Missing file = first run. A file that exists but could not be read is broken.
+        const exists = await fs.exists(path('config.json')).catch(() => true)
+        return { config: defaultConfig(), trusted: false, broken: exists }
+      }
       const j = parseJson(text)
-      return j.ok ? validateConfig(j.value) : defaultConfig()
+      if (!j.ok) return { config: defaultConfig(), trusted: false, broken: true }
+      const trusted = configFieldsValid(j.value)
+      return { config: validateConfig(j.value), trusted, broken: !trusted }
     },
     async saveConfig(c) { await fs.write(path('config.json'), JSON.stringify(c, null, 2)) },
     /**
@@ -127,7 +135,7 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
      * - a custom plan is kept, its amounts use config.level (the file's level is ignored at
      *   runtime), and if it breaks config.limits it is still used, with a notice.
      */
-    async loadPlan(config) {
+    async loadPlan(config, trusted) {
       const premade = () => premadePlan(config.goal, config.level, config.limits)
       const text = await readOrNull(path('plan.json'))
       if (text === null) return { plan: premade(), notice: null }
@@ -137,14 +145,17 @@ export function createStorage(fs: FsLike, home: string, clock: { now(): number }
       if (v === null || !v.ok) return { plan: premade(), notice: PLAN_NOTICE }
       const plan = v.plan
       if (plan.source === 'premade') {
+        if (!trusted) return { plan, notice: null }
         // A premade plan has no limits field: its exercise list is what the limits produced.
         const fresh = premade()
         if (plan.goal === config.goal && plan.level === config.level && sameIds(plan, fresh)) {
           return { plan, notice: null }
         }
-        try { await fs.write(path('plan.json'), JSON.stringify(fresh, null, 2)) } catch { /* used anyway; retried next load */ }
+        // CAS against what we read: a concurrent save (e.g. a custom plan from another tab) wins.
+        try { await cas<void>('plan.json', 'plan.json', (cur) => (cur === text ? { text: JSON.stringify(fresh, null, 2), result: undefined } : null)) } catch { /* used anyway; retried next load */ }
         return { plan: fresh, notice: null }
       }
+      if (!trusted) return { plan: { ...plan, level: config.level }, notice: null }
       const fits = validatePlan(plan, config.limits).ok
       return { plan: { ...plan, level: config.level }, notice: fits ? null : CUSTOM_LIMITS_NOTICE }
     },

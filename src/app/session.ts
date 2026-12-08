@@ -67,12 +67,14 @@ export async function getStorage($: Dollar): Promise<Storage> {
   return storage
 }
 
+export const CONFIG_NOTICE = 'config.json has a problem — using defaults until it\'s fixed'
+
 /** Loads fresh config/plan and builds a Ctx at `now`. */
 async function ctxAt(st: Storage, now: number): Promise<{ ctx: Ctx; notice: string | null }> {
   lastNow = now
-  const config = await st.loadConfig()
-  const { plan, notice } = await st.loadPlan(config)
-  return { ctx: { storage: st, config, plan, now }, notice }
+  const { config, trusted, broken } = await st.loadConfig()
+  const { plan, notice } = await st.loadPlan(config, trusted)
+  return { ctx: { storage: st, config, configTrusted: trusted, plan, now }, notice: broken ? CONFIG_NOTICE : notice }
 }
 
 /** Builds a Ctx with `now` fetched first. */

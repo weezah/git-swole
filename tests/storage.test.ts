@@ -20,7 +20,7 @@ const today = dayKey(NOW, cfg.dayStartsAtHour)
 test('first run: isFirstRun true, loadConfig returns defaults', async () => {
   const s = createStorage(memoryFs(), HOME, clock)
   expect(await s.isFirstRun()).toBe(true)
-  expect(await s.loadConfig()).toEqual(defaultConfig())
+  expect(await s.loadConfig()).toEqual({ config: defaultConfig(), trusted: false, broken: false })
   expect(s.dir).toBe('/home/u/.claude-workout')
 })
 
@@ -30,11 +30,11 @@ test('config and plan round trip; isFirstRun flips', async () => {
   const c = { ...cfg, snoozeMinutes: 7 }
   await s.saveConfig(c)
   expect(await s.isFirstRun()).toBe(false)
-  expect((await s.loadConfig()).snoozeMinutes).toBe(7)
+  expect((await s.loadConfig()).config.snoozeMinutes).toBe(7)
   const p = premadePlan(cfg.goal, cfg.level, cfg.limits)
-  expect((await s.loadPlan(cfg)).notice).toBe(null)
+  expect((await s.loadPlan(cfg, true)).notice).toBe(null)
   await s.savePlan(p)
-  expect(await s.loadPlan(cfg)).toEqual({ plan: p, notice: null })
+  expect(await s.loadPlan(cfg, true)).toEqual({ plan: p, notice: null })
 })
 
 test('corrupt files fall back', async () => {
@@ -44,13 +44,13 @@ test('corrupt files fall back', async () => {
   fs.files.set(`${d}/plan.json`, '{"exercises":[]}')
   fs.files.set(`${d}/state.json`, '"x"')
   const s = createStorage(fs, HOME, clock)
-  expect(await s.loadConfig()).toEqual(defaultConfig())
-  const r = await s.loadPlan(cfg)
+  expect(await s.loadConfig()).toEqual({ config: defaultConfig(), trusted: false, broken: true })
+  const r = await s.loadPlan(cfg, true)
   expect(r.plan).toEqual(premadePlan(cfg.goal, cfg.level, cfg.limits))
   expect(r.notice).toBe('plan.json was invalid — using the premade plan')
   expect(await s.loadState(cfg)).toEqual(emptyState(today))
   fs.files.set(`${d}/plan.json`, 'not json')
-  expect((await s.loadPlan(cfg)).notice).toBe('plan.json was invalid — using the premade plan')
+  expect((await s.loadPlan(cfg, true)).notice).toBe('plan.json was invalid — using the premade plan')
 })
 
 test('mutateState creates from empty, null skips the write', async () => {
@@ -179,14 +179,14 @@ test('premade plan follows config goal, level and limits edits, and is saved', a
     { goal: 'build-muscle' as const }, { level: 'advanced' as const }, { limits: ['no-floor' as const] },
   ]) {
     const c = { ...cfg, ...edit }
-    const r = await s.loadPlan(c)
+    const r = await s.loadPlan(c, true)
     expect(r).toEqual({ plan: premadePlan(c.goal, c.level, c.limits), notice: null })
     expect(JSON.parse(fs.files.get(planPath)!)).toEqual(premadePlan(c.goal, c.level, c.limits))
     await s.savePlan(premadePlan('general-fitness', 'beginner', []))
   }
   // matching config: no rewrite
   const v = fs.versions.get(planPath)
-  expect((await s.loadPlan(cfg)).notice).toBe(null)
+  expect((await s.loadPlan(cfg, true)).notice).toBe(null)
   expect(fs.versions.get(planPath)).toBe(v)
 })
 
@@ -195,13 +195,13 @@ test('custom plan: amounts use config.level (file keeps its level); limits it br
   const s = createStorage(fs, HOME, clock)
   const custom = { ...premadePlan('build-muscle', 'beginner', []), source: 'custom' as const }
   await s.savePlan(custom)
-  const r = await s.loadPlan({ ...cfg, goal: 'build-muscle', level: 'advanced' })
+  const r = await s.loadPlan({ ...cfg, goal: 'build-muscle', level: 'advanced' }, true)
   expect(r.notice).toBe(null)
   expect(r.plan.level).toBe('advanced')
   expect(r.plan.exercises).toEqual(custom.exercises)
   expect(JSON.parse(fs.files.get(planPath)!).level).toBe('beginner')
   // limits the plan does not fit: kept, with a notice
-  const lim = await s.loadPlan({ ...cfg, goal: 'build-muscle', limits: ['no-floor'] })
+  const lim = await s.loadPlan({ ...cfg, goal: 'build-muscle', limits: ['no-floor'] }, true)
   expect(lim.plan.source).toBe('custom')
   expect(lim.plan.exercises).toEqual(custom.exercises)
   expect(lim.notice).toBe(CUSTOM_NOTICE)

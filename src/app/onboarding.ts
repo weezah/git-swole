@@ -155,11 +155,11 @@ async function commit($: Dollar, f: Form, plan: Plan | 'keep'): Promise<void> {
     const st = await getStorage($)
     await nowOf($)
     const firstRun = await st.isFirstRun()
-    const prev = await st.loadConfig()
+    const { config: prev, trusted: prevTrusted } = await st.loadConfig()
     const config = configFrom(f, prev)
     let toSave: Plan
     if (plan === 'keep') {
-      const { plan: cur } = await st.loadPlan(prev)
+      const { plan: cur } = await st.loadPlan(prev, prevTrusted)
       const v = validatePlan(sanitizePlan({ ...cur, goal: config.goal, level: config.level }), config.limits)
       if (!v.ok) {
         await update($, onboarding, (c) => (c === null ? c : { ...c, confirmGoal: false, errors: v.errors }))
@@ -171,7 +171,8 @@ async function commit($: Dollar, f: Form, plan: Plan | 'keep'): Promise<void> {
     }
     await st.saveConfig(config)
     await st.savePlan(toSave)
-    if (!firstRun && prev.level !== config.level) {
+    // An untrusted prev.level is a default, not what progress was earned at: matchLevel decides later.
+    if (!firstRun && prevTrusted && prev.level !== config.level) {
       await st.mutateState(config, (s) => ({ state: { ...s, progress: {}, progressLevel: config.level }, result: null }))
     }
     await update($, onboarding, () => null)

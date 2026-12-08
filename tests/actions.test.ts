@@ -17,7 +17,7 @@ const today = dayKey(NOW, cfg.dayStartsAtHour)
 
 function setup(now = NOW, config: Config = cfg) {
   const fs = memoryFs()
-  const mk = (): Ctx => ({ storage: createStorage(fs, HOME, { now: () => now }), config, plan, now })
+  const mk = (): Ctx => ({ storage: createStorage(fs, HOME, { now: () => now }), config, configTrusted: true, plan, now })
   return { fs, a: mk(), b: mk() }
 }
 const pendingOf = (id = 'x', group: Pending['group'] = 'push'): Pending =>

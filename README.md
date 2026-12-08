@@ -10,7 +10,9 @@ One line per terminal tab (multiple tabs share the same data):
 claude --plugin-dir /path/to/git-swole
 ```
 
-Open or hide the Workout pane from the pane tab switcher (ctrl+x tab, as shown in the toast text). When the pane is hidden, a new set shows as a text toast instead.
+Open or hide the Workout pane from the pane tab switcher (ctrl+x tab, as shown in the toast text). When the pane is hidden, a new set shows as a text toast instead; the toast goes away once that set is done, skipped or replaced.
+
+The pane updates itself every minute even when nothing else happens: the "next in N min" countdown, a snooze running out (the set comes back) and the switch to a new day at 04:00.
 
 ## Onboarding
 
@@ -36,7 +38,7 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 
 | Subcommand | Effect |
 | --- | --- |
-| `today` | today's summary |
+| `today` | today's summary (same layout as the daily summary) |
 | `history [N]` | last N days (default 7, max 90) |
 | `water` | log a glass of water |
 | `pause` | pause for the rest of today |
@@ -47,7 +49,20 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 | `skip` | skip the current set |
 | `snooze` | snooze the current set |
 
-`done`, `skip` and `snooze` reply "Nothing pending" if no set is showing.
+`done`, `skip` and `snooze` reply "Nothing pending" if no set is showing. `done` and `skip` also work on a snoozed set (finish it early); `snooze` on a snoozed set replies "Already snoozed".
+
+## Daily summary
+
+Shown once at your first prompt of a new day, for your last active day (a day you never used Claude doesn't replace it), and any time with `/workout today`. It lists sets per exercise, water, skipped and snoozed counts, a week strip, your streak, and any progression change made when that day ended:
+
+```
+Week: T ✓  W ✗  T –  F ✓  S –  S –  M ✓
+🔥 Streak: 3 days
+
+Next: Desk push-ups 12 → 13
+```
+
+The week strip is the 7 days ending on the summary day, oldest first, by weekday initial, with the same marks as `/workout history`: ✓ counted, ✗ missed (a day you used Claude but stayed under the threshold), – neutral (no usage, paused, or today so far).
 
 ## Behavior
 
@@ -55,22 +70,25 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 - **Snooze**: 10 minutes by default.
 - **Daily cap**: the plan's daily set target (8 for build-muscle and general-fitness, 12 for move-more) unless `dailyCap` is set.
 - **Water**: reminder every 60 minutes, target 8 glasses.
-- **Streak**: a day counts when at least 50% of the cap is done. Days off and paused days are neutral (they neither extend nor break the streak).
-- **Progression**: +10% per step (at least +1 rep or +5 s). On by default for the build-muscle goal only; set `progression` to `true` or `false` to override.
+- **Streak**: a day counts when at least 50% of the cap is done (also on a day you paused, if you got there). Days off and paused days under the threshold are neutral (they neither extend nor break the streak).
+- **Progression**: at most once a week, an exercise goes up +10% (at least +1 rep or +5 s) when every set of it shown in the past 7 days was done: at least 2 shown, none skipped, none left undone. Never above the unit's limit. On by default for the build-muscle goal only; set `progression` to `true` or `false` to override. Changing your level resets progression.
 - **Day start**: 04:00 local time.
 
 ## Files
 
 All in `~/.claude-workout/`:
 
-- `config.json`: your settings (goal, level, limits, notes, pacing, dailyCap, snoozeMinutes, water, streakThreshold, progression, dayStartsAtHour). Edits apply on your next prompt. Invalid fields fall back to defaults.
-- `plan.json`: the exercise plan.
+- `config.json`: your settings (goal, level, limits, notes, pacing, dailyCap, snoozeMinutes, water, streakThreshold, progression, dayStartsAtHour). Edits apply on your next prompt (or within a minute in an open pane). Invalid fields fall back to defaults. `config.json` is the authority for goal, level and limits:
+  - with a **premade** plan, changing `goal`, `level` or `limits` rebuilds the premade plan to match and saves it to `plan.json`;
+  - with a **custom** plan, the plan's exercises are kept and amounts use the `level` in `config.json` (the `level` inside `plan.json` is ignored). If the plan no longer fits your `limits`, it is still used and the pane shows "Your custom plan doesn't fit your limits — run /workout setup";
+  - changing `level` resets progression.
+- `plan.json`: the exercise plan. If you hand-edit a premade plan, set `"source": "custom"` so it isn't rebuilt when goal, level or limits change.
 - `state.json`: current set, counters, water, progress (managed by the mod; don't edit while running).
 - `history-YYYY-MM.jsonl`: one event per line (`shown`, `done`, `skip`, `snooze`, `water`, `pause`, `usage`), one file per month.
 
 ### plan.json format
 
-Another Claude chat can edit this file for you. Edits are validated, and an invalid plan falls back to the premade plan (with a notice line in the pane).
+Another Claude chat can edit this file for you (ask it to set `"source": "custom"`). Edits are validated, and an invalid plan falls back to the premade plan (with a notice line in the pane).
 
 ```json
 {
@@ -97,7 +115,9 @@ Another Claude chat can edit this file for you. Edits are validated, and an inva
 - `goal`: `build-muscle` | `general-fitness` | `move-more`. `level`: `beginner` | `intermediate` | `advanced`. `source`: `premade` | `custom`.
 - `group`: `push` | `pull` | `legs` | `core` | `mobility` | `cardio`. The plan must cover at least 3 groups.
 - `unit`: `reps` (1 to 50) or `seconds` (5 to 120); all three `base` values must fit the unit's range.
-- `tags`: any of `floor`, `equipment`, `jumping`, `standing`, `desk-friendly`. Your configured limits (`no-floor`, `no-equipment`, `no-jumping`) are respected.
+- `level` is informational for custom plans: amounts use the `level` in `config.json`.
+- `tags`: any of `floor`, `equipment`, `jumping`, `standing`, `desk-friendly`. Your configured limits (`no-floor`, `no-equipment`, `no-jumping`) are checked: a custom plan that breaks them is used with a notice.
+- Desk-edge dips need a sturdy, fixed desk; never use a rolling office chair. They are tagged `equipment`, not `desk-friendly`.
 
 ## Known limits
 
@@ -118,11 +138,12 @@ Type-check needs `.claude-plugin/types/claude-code/index.d.ts` (gitignored). If 
 
 ## Manual check
 
-Not automated; run it yourself. First back up any existing data: `mv ~/.claude-workout ~/.claude-workout.bak` (restore afterwards).
+Not automated; run it yourself. First, if `~/.claude-workout` exists, back it up: `mv ~/.claude-workout ~/.claude-workout.bak` (restore afterwards).
 
 1. Open two terminal tabs (A and B), each running `claude --plugin-dir /path/to/git-swole`. Onboarding appears. Pick a premade plan with pacing "every 1 prompt".
 2. [ ] Send a prompt in tab A. The set appears in both panes within 3 s.
 3. [ ] Press `d` in tab B. Both panes clear and Sets goes to 1/8. Exactly one `done` line is added to `~/.claude-workout/history-YYYY-MM.jsonl` for the current month.
 4. [ ] Hide the pane in tab A, then send a prompt. You get one toast. `/workout done` clears the set.
 5. [ ] Write `{` into `~/.claude-workout/plan.json` and send a prompt. The notice line appears, the premade plan is used, and nothing crashes.
-6. [ ] Restore your data: `rm -rf ~/.claude-workout && mv ~/.claude-workout.bak ~/.claude-workout`.
+6. [ ] Snooze a set (`s`). The pane shows "next in 10 min" and counts down; after 10 minutes the set comes back without sending a prompt. `/workout done` also finishes a snoozed set early.
+7. [ ] Clean up: `rm -rf ~/.claude-workout`. Only if you made a backup in the first step, restore it: `mv ~/.claude-workout.bak ~/.claude-workout`.

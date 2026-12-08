@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { designYourOwn, buildPrompt, extractJson, capErrors, sanitizePlan } from '../src/app/design'
+import { designYourOwn, buildPrompt, extractJson, capErrors, sanitizePlan, validateCustomPlan } from '../src/app/design'
 import { LIBRARY } from '../src/core/library'
 import { validatePlan } from '../src/core/validate'
 import type { Exercise, Plan } from '../src/core/types'
@@ -121,4 +121,69 @@ test('a schema the API refuses (400) is asked again without it, not counted as t
   expect(reqs).toHaveLength(2)
   expect(reqs[1].schema).toBeUndefined()
   expect(r.fellBack).toBe(false)
+})
+
+const custom = (over: Record<string, unknown>): Exercise => ({
+  id: 'desk-march', name: 'Desk march', glyph: '🚶', group: 'cardio', unit: 'seconds',
+  base: { beginner: 20, intermediate: 30, advanced: 45 }, tags: ['standing'], ...over,
+} as Exercise)
+const NO_JUMP = { goal: 'general-fitness' as const, level: 'beginner' as const, limits: ['no-jumping' as const] }
+
+test('a relabelled library exercise gets the library tags back and is rejected under its limit', async () => {
+  const relabelled = { ...pick('jump-squat'), tags: ['standing'], group: 'core', name: 'Gentle squats' }
+  const v = validateCustomPlan({ ...good(), exercises: [...(good().exercises as Exercise[]), relabelled] }, NO_JUMP)
+  expect(v.ok).toBe(false)
+  if (!v.ok) expect(v.errors.join('\n')).toContain("'jumping' is not allowed under limit 'no-jumping'")
+  const prompts: string[] = []
+  const $ = fake((e) => {
+    prompts.push(e.prompt)
+    return answered(JSON.stringify({ ...good(), exercises: [...(good().exercises as Exercise[]), relabelled] }))
+  })
+  const r = await designYourOwn($, { ...NO_JUMP, notes: '' })
+  expect(prompts).toHaveLength(2)
+  expect(r.fellBack).toBe(true)
+  expect(r.plan.exercises.some((x) => x.id === 'jump-squat')).toBe(false)
+})
+
+test('a library id keeps the library name, glyph, group and unit; only amounts are the model\'s', () => {
+  const ex = { ...pick('squat'), name: 'Evil\u0007 name', glyph: 'xxxxxxxx', group: 'core', base: { beginner: 11, intermediate: 18, advanced: 30 } }
+  const v = validateCustomPlan({ ...good(), exercises: [pick('desk-pushup'), ex, pick('standing-crunch')] }, NO_JUMP)
+  if (!v.ok) throw new Error(v.errors.join('; '))
+  const sq = v.plan.exercises.find((x) => x.id === 'squat')!
+  expect([sq.name, sq.glyph, sq.group, sq.unit]).toEqual(['Bodyweight squats', '🦵', 'legs', 'reps'])
+  expect(sq.base.beginner).toBe(11)
+})
+
+test('custom strings: control characters stripped, name cut to 40, odd glyph replaced', () => {
+  const long = custom({ name: 'Desk\u0000 march\u001b[31m ' + 'x'.repeat(60), glyph: '\u0007🚶\u009f' })
+  const bad = custom({ id: 'desk-hop', name: 'Hop', glyph: 'abcde' })
+  const v = validateCustomPlan({ ...good(), exercises: [...(good().exercises as Exercise[]), long, bad] }, NO_JUMP)
+  if (!v.ok) throw new Error(v.errors.join('; '))
+  const a = v.plan.exercises.find((x) => x.id === 'desk-march')!
+  expect(/[\u0000-\u001f\u007f-\u009f]/.test(a.name)).toBe(false)
+  expect([...a.name].length).toBe(40)
+  expect(a.name.startsWith('Desk march[31m')).toBe(true)
+  expect(a.glyph).toBe('🚶')
+  expect(v.plan.exercises.find((x) => x.id === 'desk-hop')!.glyph).toBe('•')
+})
+
+test('custom ids must be 1-40 lowercase letters, digits or dashes', () => {
+  for (const id of ['Desk March', 'a'.repeat(41), 'x\u0000y', '']) {
+    const v = validateCustomPlan({ ...good(), exercises: [...(good().exercises as Exercise[]), custom({ id })] }, NO_JUMP)
+    expect(v.ok).toBe(false)
+    if (!v.ok) expect(v.errors.join('\n')).toMatch(/exercises\[3\]\.id/)
+  }
+})
+
+test('more than 40 exercises is a validation error', () => {
+  const many = Array.from({ length: 41 }, (_, i) => custom({ id: `move-${i}` }))
+  const v = validateCustomPlan({ ...good(), exercises: [...(good().exercises as Exercise[]), ...many] }, NO_JUMP)
+  expect(v.ok).toBe(false)
+  if (!v.ok) expect(v.errors).toContain('exercises: at most 40, got 44')
+})
+
+test('group weights above 10 are a validation error', () => {
+  const v = validateCustomPlan({ ...good(), groupWeights: { push: 11, legs: 1, core: 1 } }, NO_JUMP)
+  expect(v.ok).toBe(false)
+  if (!v.ok) expect(v.errors).toContain('groupWeights.push: at most 10, got 11')
 })

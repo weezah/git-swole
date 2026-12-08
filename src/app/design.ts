@@ -90,7 +90,8 @@ export function buildPrompt(input: DesignInput, errors: readonly string[]): stri
     'Rules:',
     `- every base amount (beginner, intermediate, advanced) is a whole number: reps ${REPS_MIN}-${REPS_MAX}, seconds ${SECS_MIN}-${SECS_MAX}`,
     '- at least 3 muscle groups covered by exercises whose group has a weight above 0 in groupWeights',
-    `- groupWeights keys are muscle groups (${GROUPS.join(', ')}), values are numbers >= 0`,
+    `- groupWeights keys are muscle groups (${GROUPS.join(', ')}), values are numbers from 0 to ${MAX_WEIGHT}`,
+    `- at most ${MAX_EXERCISES} exercises; ids are 1-40 lowercase letters, digits or dashes; names at most ${MAX_NAME} characters`,
     '- dailySets is a whole number from 1 to 50',
     '- exercise ids are unique; glyph is one emoji',
     `- respect the limits: ${limits}`,
@@ -147,20 +148,69 @@ export function sanitizePlan(p: Plan): Plan {
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Parses a reply and validates it with the fields we don't trust the model for forced. */
-function check(text: string, input: DesignInput): { ok: true; plan: Plan } | { ok: false; errors: string[] } {
-  const raw = extractJson(text)
-  if (!isRec(raw)) return { ok: false, errors: ['reply: no JSON plan object found'] }
-  const exercises = Array.isArray(raw.exercises)
-    ? raw.exercises.map((e) => {
-      if (!isRec(e) || typeof e.glyph === 'string') return e
-      // the library is sent without glyphs: fill a missing one rather than reject the plan
-      return { ...e, glyph: LIBRARY.find((x) => x.id === e.id)?.glyph ?? '•' }
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
+const ID_RE = /^[a-z0-9-]{1,40}$/
+export const MAX_EXERCISES = 40
+export const MAX_NAME = 40
+export const MAX_WEIGHT = 10
+const MAX_GLYPH = 4
+
+/**
+ * Library ids keep the library's own name, glyph, group, unit and tags (only the amounts are
+ * the model's), so relabelling can't slip an exercise past a limit. Other exercises get their
+ * strings bounded: control characters stripped, name cut to 40, an odd glyph replaced by '•'.
+ */
+function normalizeExercise(e: unknown): unknown {
+  if (!isRec(e)) return e
+  const lib = typeof e.id === 'string' ? LIBRARY.find((x) => x.id === e.id) : undefined
+  if (lib !== undefined) {
+    return { ...e, name: lib.name, glyph: lib.glyph, group: lib.group, unit: lib.unit, tags: [...lib.tags] }
+  }
+  const out: Record<string, unknown> = { ...e }
+  if (typeof e.name === 'string') out.name = [...e.name.replace(CONTROL, '').trim()].slice(0, MAX_NAME).join('')
+  const glyph = typeof e.glyph === 'string' ? e.glyph.replace(CONTROL, '').trim() : ''
+  out.glyph = glyph !== '' && [...glyph].length <= MAX_GLYPH ? glyph : '•'
+  return out
+}
+
+/** Checks a custom plan needs beyond validatePlan: id form, exercise count, weight ceiling. */
+function customErrors(raw: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  if (Array.isArray(raw.exercises)) {
+    if (raw.exercises.length > MAX_EXERCISES) errors.push(`exercises: at most ${MAX_EXERCISES}, got ${raw.exercises.length}`)
+    raw.exercises.forEach((e, i) => {
+      if (isRec(e) && typeof e.id === 'string' && !ID_RE.test(e.id)) {
+        errors.push(`exercises[${i}].id: must be 1-40 lowercase letters, digits or dashes`)
+      }
     })
-    : raw.exercises
+  }
+  if (isRec(raw.groupWeights)) {
+    for (const [g, w] of Object.entries(raw.groupWeights)) {
+      if (typeof w === 'number' && w > MAX_WEIGHT) errors.push(`groupWeights.${g}: at most ${MAX_WEIGHT}, got ${w}`)
+    }
+  }
+  return errors
+}
+
+/**
+ * Validates a model-made (or hand-edited custom) plan: version, source 'custom' and the user's
+ * goal/level are forced, library exercises re-labelled from the library, strings bounded.
+ */
+export function validateCustomPlan(
+  raw: unknown, input: Pick<DesignInput, 'goal' | 'level' | 'limits'>,
+): { ok: true; plan: Plan } | { ok: false; errors: string[] } {
+  if (!isRec(raw)) return { ok: false, errors: ['reply: no JSON plan object found'] }
+  const exercises = Array.isArray(raw.exercises) ? raw.exercises.map(normalizeExercise) : raw.exercises
   const forced = { ...raw, exercises, version: 1, source: 'custom', goal: input.goal, level: input.level }
+  const extra = customErrors(forced)
   const v = validatePlan(forced, input.limits)
-  return v.ok ? { ok: true, plan: sanitizePlan(v.plan) } : v
+  if (!v.ok) return { ok: false, errors: [...extra, ...v.errors] }
+  if (extra.length > 0) return { ok: false, errors: extra }
+  return { ok: true, plan: sanitizePlan(v.plan) }
+}
+
+function check(text: string, input: DesignInput): { ok: true; plan: Plan } | { ok: false; errors: string[] } {
+  return validateCustomPlan(extractJson(text), input)
 }
 
 async function ask($: ModelDollar, prompt: string): Promise<ModelCompleteResult> {

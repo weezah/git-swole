@@ -86,6 +86,11 @@ declare module 'claude-code' {
     pacingValue: number
     pacingText: string
     pacingHint: string | null
+    dailyCap: number | null
+    waterInterval: number
+    waterTarget: number
+    numberTexts: Record<'dailyCap' | 'waterInterval' | 'waterTarget', string>
+    numberHints: Partial<Record<'dailyCap' | 'waterInterval' | 'waterTarget', string>>
     planChoice: 'premade' | 'custom' | 'keep'
     working: boolean
     draft: WorkoutPlan | null

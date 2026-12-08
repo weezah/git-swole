@@ -41,7 +41,7 @@ const customReply = () => JSON.stringify({
   groupWeights: { push: 1, legs: 1, core: 1 }, dailySets: 6,
 })
 
-async function setup($: any, on: any, o: { config?: Config; plan?: Plan; state?: Partial<State>; reply?: () => unknown } = {}) {
+async function setup($: any, on: any, o: { config?: Config; plan?: Plan; state?: Partial<State>; reply?: () => unknown; gate?: Promise<void> } = {}) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME })
   const opened = { count: 0 }
@@ -49,8 +49,9 @@ async function setup($: any, on: any, o: { config?: Config; plan?: Plan; state?:
   on('ui.open', () => { opened.count++; return { value: { isPlaced: true } } })
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   const prompts: string[] = []
-  on('model.complete', (_: unknown, e: any) => {
+  on('model.complete', async (_: unknown, e: any) => {
     prompts.push(e.prompt)
+    if (o.gate !== undefined) await o.gate
     // the bottom of the chain answers with { value }, as the fs hooks do
     return { value: o.reply?.() ?? { isAnswered: true, text: customReply(), usage: USAGE } }
   })
@@ -220,6 +221,7 @@ test('goal change with a custom plan asks keep or switch', async ($, on) => {
   await ui.press({ key: 'keep-plan' })
   expect(json(fs, 'config.json').goal).toBe('build-muscle')
   expect(json(fs, 'plan.json').source).toBe('custom')
+  expect(json(fs, 'plan.json').goal).toBe('build-muscle') // progression default follows the new goal
   expect(await ui.find({ type: 'Text', text: /Today/ })).toBeTruthy()
   await ui.unmount()
 })
@@ -237,5 +239,74 @@ test('goal change with a custom plan: switch to premade', async ($, on) => {
   const p = json(fs, 'plan.json')
   expect(p.source).toBe('premade')
   expect(p.goal).toBe('build-muscle')
+  await ui.unmount()
+})
+
+test('step 5: daily cap, water interval and target, with range hints; blank cap is null', async ($, on) => {
+  const { fs } = await setup($, on)
+  const ui = await $.ui.mount(PANE)
+  for (const key of ['daily-cap', 'water-interval', 'water-target']) expect(await ui.find({ type: 'Input', key })).toBeTruthy()
+  await ui.input({ key: 'daily-cap', text: '60', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /whole number from 1 to 50 \(or leave blank\)/ })).toBeTruthy()
+  await ui.input({ key: 'daily-cap', text: '12', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /whole number from 1 to 50/ })).toBeFalsy()
+  await ui.input({ key: 'water-interval', text: '9', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /whole number from 10 to 480 — keeping 60/ })).toBeTruthy()
+  await ui.input({ key: 'water-interval', text: '45', kind: 'change' })
+  await ui.input({ key: 'water-target', text: '31', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /whole number from 1 to 30 — keeping 8/ })).toBeTruthy()
+  await ui.press({ key: 'continue' })
+  const cfg = json(fs, 'config.json')
+  expect(cfg.dailyCap).toBe(12)
+  expect(cfg.water).toEqual({ intervalMinutes: 45, target: 8 })
+  await ui.unmount()
+})
+
+test('step 5: a blank daily cap saves null (the plan\'s target)', async ($, on) => {
+  const { fs, clock } = await setup($, on, { config: { ...defaultConfig(), dailyCap: 5 } })
+  await ($ as any).command.run({ command: 'workout', args: 'setup' })
+  await clock.settle()
+  const ui = await $.ui.mount(PANE)
+  await ui.input({ key: 'daily-cap', text: '', kind: 'change' })
+  await ui.press({ key: 'continue' })
+  expect(json(fs, 'config.json').dailyCap).toBe(null)
+  await ui.unmount()
+})
+
+test('review: group weight −/+ (0–10) are saved on accept and validated', async ($, on) => {
+  const { ui, fs } = await toReview($, on)
+  expect(await ui.find({ type: 'Text', text: 'legs weight 1' })).toBeTruthy()
+  await ui.press({ key: 'wplus-legs' })
+  expect(await ui.find({ type: 'Text', text: 'legs weight 2' })).toBeTruthy()
+  await ui.press({ key: 'wminus-mobility' })
+  expect(await ui.find({ type: 'Text', text: 'mobility weight 0' })).toBeTruthy()
+  await ui.press({ key: 'wminus-push' })
+  await ui.press({ key: 'accept' })
+  expect(await ui.find({ type: 'Text', text: /at least 3 muscle groups/ })).toBeTruthy()
+  expect(fs.files.has(`${DIR}/plan.json`)).toBe(false)
+  await ui.press({ key: 'wplus-push' })
+  for (let i = 0; i < 12; i++) await ui.press({ key: 'wplus-core' })
+  expect(await ui.find({ type: 'Text', text: 'core weight 10' })).toBeTruthy()
+  await ui.press({ key: 'accept' })
+  expect(json(fs, 'plan.json').groupWeights).toEqual({ push: 1, legs: 2, core: 10, mobility: 0 })
+  await ui.unmount()
+})
+
+test('a second Continue while designing starts no second model call', async ($, on) => {
+  let release = () => {}
+  const gate = new Promise<void>((r) => { release = r })
+  const ctx = await setup($, on, { gate })
+  const ui = await $.ui.mount(PANE)
+  await ui.select({ key: 'plan', value: 'custom' })
+  // both presses land before the Working… redraw hides the button
+  const first = ui.press({ key: 'continue' })
+  const second = ui.press({ key: 'continue' })
+  await ctx.clock.settle()
+  expect(await ui.find({ type: 'Text', text: 'Working…' })).toBeTruthy()
+  release()
+  await first
+  await second
+  await ctx.clock.settle()
+  expect(ctx.prompts).toHaveLength(1)
   await ui.unmount()
 })

@@ -3,15 +3,16 @@
 // config.json / plan.json are written only when the person commits a choice.
 import { atom, read, update } from 'claude-code'
 import type { WorkoutOnboarding } from 'claude-code'
-import type { Config, Goal, Level, Limit, Pacing, Plan } from '../core/types'
+import type { Config, Goal, Group, Level, Limit, Pacing, Plan } from '../core/types'
 import { premadePlan } from '../core/plans'
-import { PACING_RANGES, REPS_MAX, REPS_MIN, SECS_MAX, SECS_MIN, validateConfig, validatePlan } from '../core/validate'
-import { designYourOwn, sanitizePlan } from './design'
+import { CONFIG_RANGES, PACING_RANGES, REPS_MAX, REPS_MIN, SECS_MAX, SECS_MIN, validateConfig, validatePlan } from '../core/validate'
+import { MAX_WEIGHT, designYourOwn, sanitizePlan, validateCustomPlan } from './design'
 import type { ModelDollar } from './design'
 import { getStorage, nowOf, readSnapshot, reportError, safeRefresh, setView } from './session'
 import type { Dollar, Snapshot } from './session'
 
 export type PacingMode = Pacing['mode']
+export type NumberField = 'dailyCap' | 'waterInterval' | 'waterTarget'
 export type Form = {
   goal: Goal
   level: Level
@@ -21,6 +22,11 @@ export type Form = {
   pacingValue: number
   pacingText: string
   pacingHint: string | null
+  dailyCap: number | null
+  waterInterval: number
+  waterTarget: number
+  numberTexts: Record<NumberField, string>
+  numberHints: Partial<Record<NumberField, string>>
   planChoice: 'premade' | 'custom' | 'keep'
   working: boolean
   draft: Plan | null
@@ -30,7 +36,7 @@ export type Form = {
 }
 
 export const onboarding = atom({ plugin: 'workout-breaks', key: 'onboarding' } as const, null, {
-  shape: 'onboarding-1',
+  shape: 'onboarding-2',
 })
 
 export const FELL_BACK = "Couldn't build a custom plan — using the premade plan"
@@ -48,6 +54,9 @@ export function formFrom(snap: Snapshot | null): Form {
   return {
     goal: c.goal, level: c.level, limits: [...c.limits], notes: c.notes,
     pacingMode: c.pacing.mode, pacingValue: n, pacingText: String(n), pacingHint: null,
+    dailyCap: c.dailyCap, waterInterval: c.water.intervalMinutes, waterTarget: c.water.target,
+    numberTexts: { dailyCap: c.dailyCap === null ? '' : String(c.dailyCap), waterInterval: String(c.water.intervalMinutes), waterTarget: String(c.water.target) },
+    numberHints: {},
     planChoice: snap?.plan.source === 'custom' ? 'keep' : 'premade',
     working: false, draft: null, fellBack: false, errors: [], confirmGoal: false,
   }
@@ -55,7 +64,10 @@ export function formFrom(snap: Snapshot | null): Form {
 
 /** The config the form describes, over `base` (everything the form doesn't ask stays). */
 export function configFrom(f: Form, base: Config): Config {
-  return validateConfig({ ...base, goal: f.goal, level: f.level, limits: f.limits, notes: f.notes, pacing: pacingOf(f.pacingMode, f.pacingValue) })
+  return validateConfig({
+    ...base, goal: f.goal, level: f.level, limits: f.limits, notes: f.notes, pacing: pacingOf(f.pacingMode, f.pacingValue),
+    dailyCap: f.dailyCap, water: { intervalMinutes: f.waterInterval, target: f.waterTarget },
+  })
 }
 
 /** Parses the pacing number with validateConfig's ranges; invalid keeps the current value and hints. */
@@ -64,6 +76,24 @@ export function parsePacing(f: Form, text: string): Pick<Form, 'pacingValue' | '
   const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN
   if (Number.isInteger(n) && n >= lo && n <= hi) return { pacingValue: n, pacingText: text, pacingHint: null }
   return { pacingValue: f.pacingValue, pacingText: text, pacingHint: `Enter a whole number from ${lo} to ${hi} — keeping ${f.pacingValue}` }
+}
+
+/** Parses daily cap / water interval / water target with validateConfig's ranges; blank cap = null (plan's target). */
+export function parseNumber(f: Form, field: NumberField, text: string): Partial<Form> {
+  const [lo, hi] = CONFIG_RANGES[field]
+  const texts = { ...f.numberTexts, [field]: text }
+  const hints = { ...f.numberHints }
+  delete hints[field]
+  if (field === 'dailyCap' && text.trim() === '') return { dailyCap: null, numberTexts: texts, numberHints: hints }
+  const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN
+  if (Number.isInteger(n) && n >= lo && n <= hi) return { [field]: n, numberTexts: texts, numberHints: hints }
+  const keep = f[field] ?? "the plan's target"
+  hints[field] = `Enter a whole number from ${lo} to ${hi}${field === 'dailyCap' ? ' (or leave blank)' : ''} — keeping ${keep}`
+  return { numberTexts: texts, numberHints: hints }
+}
+
+export function setNumber($: Dollar, field: NumberField, text: string): Promise<void> {
+  return editForm($, (f) => parseNumber(f, field, text))
 }
 
 export function readOnboarding($: Dollar): Promise<Form | null> {
@@ -130,7 +160,7 @@ async function commit($: Dollar, f: Form, plan: Plan | 'keep'): Promise<void> {
     let toSave: Plan
     if (plan === 'keep') {
       const { plan: cur } = await st.loadPlan(prev)
-      const v = validatePlan(sanitizePlan({ ...cur, level: config.level }), config.limits)
+      const v = validatePlan(sanitizePlan({ ...cur, goal: config.goal, level: config.level }), config.limits)
       if (!v.ok) {
         await update($, onboarding, (c) => (c === null ? c : { ...c, confirmGoal: false, errors: v.errors }))
         return
@@ -158,10 +188,23 @@ async function current($: Dollar): Promise<Form> {
 
 /** Runs the model flow and shows the review. */
 export async function design($: Dollar & ModelDollar): Promise<void> {
-  const f = await current($)
-  await editForm($, () => ({ working: true, errors: [], confirmGoal: false }))
+  // Test-and-set: a second Continue/Regenerate while one design runs does nothing.
+  let f: Form | null = null
   try {
-    const r = await designYourOwn($, { goal: f.goal, level: f.level, limits: f.limits, notes: f.notes })
+    const snap = await readSnapshot($)
+    await update($, onboarding, (cur) => {
+      const g = cur ?? formFrom(snap)
+      f = g.working ? null : g
+      return g.working ? g : { ...g, working: true, errors: [], confirmGoal: false }
+    })
+  } catch (err) {
+    await reportError($, err)
+    return
+  }
+  const form = f as Form | null // assigned inside the updater
+  if (form === null) return
+  try {
+    const r = await designYourOwn($, { goal: form.goal, level: form.level, limits: form.limits, notes: form.notes })
     await editForm($, () => ({ working: false, draft: r.plan, fellBack: r.fellBack, errors: [] }))
     await setView($, 'review')
   } catch (err) {
@@ -205,15 +248,25 @@ export function adjust($: Dollar, id: string, dir: 1 | -1): Promise<void> {
   })
 }
 
+/** −/+ on a group's weight in the draft: step 1, 0–10. */
+export function adjustWeight($: Dollar, group: Group, dir: 1 | -1): Promise<void> {
+  return editForm($, (f) => {
+    if (f.draft === null) return {}
+    const w = Math.min(MAX_WEIGHT, Math.max(0, (f.draft.groupWeights[group] ?? 0) + dir))
+    return { draft: { ...f.draft, groupWeights: { ...f.draft.groupWeights, [group]: w } }, errors: [] }
+  })
+}
+
 export function removeExercise($: Dollar, id: string): Promise<void> {
   return editForm($, (f) => (f.draft === null ? {} : { draft: { ...f.draft, exercises: f.draft.exercises.filter((x) => x.id !== id) }, errors: [] }))
 }
 
-/** Accept: the edited plan goes through validatePlan and is saved only when valid. */
+/** Accept: the edited plan is validated again and saved only when valid. */
 export async function accept($: Dollar): Promise<void> {
   const f = await current($)
   if (f.draft === null) return
-  const v = validatePlan(sanitizePlan(f.draft), f.limits)
+  // A custom draft gets the custom checks again (bounded strings, ids, count, weights ≤ 10).
+  const v = f.draft.source === 'custom' ? validateCustomPlan(f.draft, f) : validatePlan(sanitizePlan(f.draft), f.limits)
   if (!v.ok) return editForm($, () => ({ errors: v.errors }))
   return commit($, f, v.plan)
 }

@@ -150,6 +150,11 @@ export const PACING_RANGES: Record<Pacing['mode'], readonly [number, number]> = 
   prompts: [1, 100], time: [5, 480], 'long-task': [10, 3600],
 }
 
+/** Accepted ranges of the other numbers onboarding asks for. */
+export const CONFIG_RANGES = {
+  dailyCap: [1, 50], waterInterval: [10, 480], waterTarget: [1, 30],
+} as const satisfies Record<string, readonly [number, number]>
+
 function validPacing(v: unknown): Pacing | null {
   if (!isRec(v)) return null
   const r = PACING_RANGES
@@ -162,7 +167,7 @@ function validPacing(v: unknown): Pacing | null {
 export function validateConfig(input: unknown): Config {
   const d = defaultConfig()
   if (!isRec(input)) return d
-  const water = isRec(input.water) && intIn(input.water.intervalMinutes, 10, 480) && intIn(input.water.target, 1, 30)
+  const water = isRec(input.water) && intIn(input.water.intervalMinutes, ...CONFIG_RANGES.waterInterval) && intIn(input.water.target, ...CONFIG_RANGES.waterTarget)
     ? { intervalMinutes: input.water.intervalMinutes, target: input.water.target }
     : d.water
   return {
@@ -174,7 +179,7 @@ export function validateConfig(input: unknown): Config {
       : d.limits,
     notes: typeof input.notes === 'string' && input.notes.length <= 1000 ? input.notes : d.notes,
     pacing: validPacing(input.pacing) ?? d.pacing,
-    dailyCap: input.dailyCap === null || intIn(input.dailyCap, 1, 50) ? input.dailyCap : d.dailyCap,
+    dailyCap: input.dailyCap === null || intIn(input.dailyCap, ...CONFIG_RANGES.dailyCap) ? input.dailyCap : d.dailyCap,
     snoozeMinutes: intIn(input.snoozeMinutes, 1, 120) ? input.snoozeMinutes : d.snoozeMinutes,
     water,
     streakThreshold: isNum(input.streakThreshold) && input.streakThreshold >= 0.1 && input.streakThreshold <= 1

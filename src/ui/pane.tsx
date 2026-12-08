@@ -6,10 +6,10 @@ import { capFor, isWaterDue } from '../core/pacing'
 import { GROUPS } from '../core/types'
 import { ActionButtons } from './action-buttons'
 import {
-  FELL_BACK, accept, adjust, continueOnboarding, design, editForm, formFrom, keepPlan, readOnboarding,
+  FELL_BACK, accept, adjust, adjustWeight, setNumber, continueOnboarding, design, editForm, formFrom, keepPlan, readOnboarding,
   removeExercise, setLimit, setNotes, setPacingMode, setPacingText, usePremade,
 } from '../app/onboarding'
-import type { Form } from '../app/onboarding'
+import type { Form, NumberField } from '../app/onboarding'
 import type { Limit } from '../core/types'
 
 const MIN = 60_000
@@ -128,6 +128,11 @@ const PACING_OPTIONS = [
   { value: 'prompts', label: 'Every N prompts' },
   { value: 'long-task', label: 'During long tasks' },
 ]
+const NUMBER_INPUTS: { field: NumberField; key: string; label: string }[] = [
+  { field: 'dailyCap', key: 'daily-cap', label: 'Daily sets cap ' },
+  { field: 'waterInterval', key: 'water-interval', label: 'Water every (min) ' },
+  { field: 'waterTarget', key: 'water-target', label: 'Glasses a day ' },
+]
 const PACING_LABEL = { time: 'Minutes', prompts: 'Prompts', 'long-task': 'Seconds of work' } as const
 const LIMITS: { limit: Limit; label: string }[] = [
   { limit: 'no-floor', label: 'No floor work' },
@@ -204,6 +209,14 @@ function onboardingView($: any, ui: Ui, form: Form, hasCustom: boolean) {
       <Input key="pacing-value" label={`${PACING_LABEL[form.pacingMode]} `} value={form.pacingText}
         onInput={(v: string) => setPacingText($, v)} onSubmit={(v: string) => setPacingText($, v)} />
       {form.pacingHint !== null && <Text dimColor>{form.pacingHint}</Text>}
+      {NUMBER_INPUTS.map(({ field, key, label }) => (
+        <Box key={`num-${key}`} flexDirection="column">
+          <Input key={key} label={label} value={form.numberTexts[field]}
+            placeholder={field === 'dailyCap' ? "blank = plan's target" : undefined}
+            onInput={(v: string) => setNumber($, field, v)} onSubmit={(v: string) => setNumber($, field, v)} />
+          {form.numberHints[field] !== undefined && <Text dimColor>{form.numberHints[field]}</Text>}
+        </Box>
+      ))}
       <Select key="plan" label="Plan " options={planOptions} value={form.planChoice}
         onSelect={(v: string) => editForm($, () => ({ planChoice: v as Form['planChoice'] }))} />
       <Button key="continue" label="Continue" variant="primary" onPress={() => continueOnboarding($)} />
@@ -226,6 +239,14 @@ function reviewView($: any, ui: Ui, form: Form) {
           <Button key={`minus-${x.id}`} label="−" onPress={() => adjust($, x.id, -1)} />
           <Button key={`plus-${x.id}`} label="+" onPress={() => adjust($, x.id, 1)} />
           <Button key={`remove-${x.id}`} label="remove" onPress={() => removeExercise($, x.id)} />
+        </Box>
+      ))}
+      <Text dimColor>Group weights</Text>
+      {GROUPS.map((g) => (
+        <Box key={`weight-${g}`}>
+          <Text>{`${g} weight ${draft.groupWeights[g] ?? 0}`}</Text>
+          <Button key={`wminus-${g}`} label="−" onPress={() => adjustWeight($, g, -1)} />
+          <Button key={`wplus-${g}`} label="+" onPress={() => adjustWeight($, g, 1)} />
         </Box>
       ))}
       {notesInput($, ui, form)}

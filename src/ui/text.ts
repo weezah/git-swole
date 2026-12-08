@@ -1,5 +1,5 @@
-import type { daySummary } from '../core/stats'
-import type { Plan } from '../core/types'
+import { dayClassifier, daySummary, shiftDay } from '../core/stats'
+import type { HistoryEvent, Plan } from '../core/types'
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -25,6 +25,21 @@ export function summaryMarkdown(
   if (progressionChanges.length > 0) {
     lines.push('')
     for (const c of progressionChanges) lines.push(`Next: ${c.name} ${c.from} → ${c.to}`)
+  }
+  return lines.join('\n')
+}
+
+const MARK = { counted: '✓', broken: '✗', neutral: '–' } as const
+
+/** One line per day, newest first: `{day} {done}/{target} 💧{water} {mark}`. */
+export function historyMarkdown(
+  events: HistoryEvent[], today: string, days: number, setTarget: number, threshold: number,
+): string {
+  const cls = dayClassifier(events, today, setTarget, threshold)
+  const lines: string[] = []
+  for (let i = 0; i < days; i++) {
+    const day = shiftDay(today, -i)
+    lines.push(`${day} ${cls.done(day)}/${setTarget} 💧${daySummary(events, day).water} ${MARK[cls.mark(day)]}`)
   }
   return lines.join('\n')
 }

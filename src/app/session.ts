@@ -35,7 +35,7 @@ export function readSnapshot($: Dollar): Promise<Snapshot | null> {
 
 // The module environment has no reliable Date; the clock is async. The storage's
 // synchronous clock reads the latest value fetched through nowOf.
-type Dollar = Parameters<typeof read>[0] & {
+export type Dollar = Parameters<typeof read>[0] & {
   clock: { now(): Promise<number>; every(ms: number, fn: () => void): { cancel(): void } }
   env: { get(name: 'HOME'): Promise<string | undefined> }
   fs: FsLike
@@ -101,7 +101,7 @@ export async function refresh($: Dollar): Promise<void> {
   await update($, snapshot, (cur) => ({ ...snap, view: cur?.view ?? 'today', summaryDay: cur?.summaryDay ?? null }))
 }
 
-const failure = (err: unknown): string =>
+export const failure = (err: unknown): string =>
   `Workout: couldn't read ~/.claude-workout (${err instanceof Error ? err.message : String(err)})`
 
 /** Puts an error notice into the snapshot (a fallback one when nothing was ever loaded). Never throws. */

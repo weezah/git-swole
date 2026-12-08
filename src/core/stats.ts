@@ -24,31 +24,51 @@ export function daySummary(events: HistoryEvent[], day: string): {
   return { byExercise: [...by.values()], water, done, skipped, snoozed }
 }
 
-function shiftDay(day: string, delta: number): string {
+export function shiftDay(day: string, delta: number): string {
   const [y = 0, m = 1, d = 1] = day.split('-').map(Number)
   const dt = new Date(Date.UTC(y, m - 1, d + delta))
   return dt.toISOString().slice(0, 10)
 }
 
-export function streak(events: HistoryEvent[], today: string, setTarget: number, threshold: number): number {
+export type DayMark = 'counted' | 'broken' | 'neutral'
+
+/**
+ * The one place the counted/broken/neutral rules live. Paused days and past days without
+ * usage are neutral; a day at or above the threshold is counted; a past usage day below it
+ * is broken. Today is never broken (it is still in progress).
+ */
+export function dayClassifier(events: HistoryEvent[], today: string, setTarget: number, threshold: number): {
+  earliest: string | null; done(day: string): number; mark(day: string): DayMark
+} {
   const usage = new Set<string>(), paused = new Set<string>()
-  const done = new Map<string, number>()
+  const doneBy = new Map<string, number>()
   let earliest: string | null = null
   for (const e of events) {
     if (earliest === null || e.day < earliest) earliest = e.day
     if (e.action === 'usage') usage.add(e.day)
     else if (e.action === 'pause') paused.add(e.day)
-    else if (e.action === 'done') done.set(e.day, (done.get(e.day) ?? 0) + 1)
+    else if (e.action === 'done') doneBy.set(e.day, (doneBy.get(e.day) ?? 0) + 1)
   }
-  if (earliest === null) return 0
   const need = threshold * setTarget
-  const met = (day: string): boolean => (done.get(day) ?? 0) >= need
-  let count = 0
-  if (!paused.has(today) && met(today)) count++
+  const done = (day: string): number => doneBy.get(day) ?? 0
+  const mark = (day: string): DayMark => {
+    if (paused.has(day)) return 'neutral'
+    const met = done(day) >= need
+    if (day === today) return met ? 'counted' : 'neutral'
+    if (!usage.has(day)) return 'neutral'
+    return met ? 'counted' : 'broken'
+  }
+  return { earliest, done, mark }
+}
+
+export function streak(events: HistoryEvent[], today: string, setTarget: number, threshold: number): number {
+  const { earliest, mark } = dayClassifier(events, today, setTarget, threshold)
+  if (earliest === null) return 0
+  let count = mark(today) === 'counted' ? 1 : 0
   for (let day = shiftDay(today, -1); day >= earliest; day = shiftDay(day, -1)) {
-    if (paused.has(day) || !usage.has(day)) continue
-    if (!met(day)) break
-    count++
+    const m = mark(day)
+    if (m === 'broken') break
+    if (m === 'counted') count++
   }
   return count
 }

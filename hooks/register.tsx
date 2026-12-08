@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import { COMMAND, runCommand } from '../src/app/commands'
 import { startSession } from '../src/app/session'
 import { cancelLongTask, handlePrompt } from '../src/app/triggers'
 import { Pane } from '../src/ui/pane'
@@ -7,6 +8,7 @@ const PANE = 'workout'
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    void $.command.register(COMMAND).catch(() => undefined)
     void $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
     void startSession($) // not awaited: the history scan must not delay next(e)
     return next(e)
@@ -24,6 +26,12 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) cancelLongTask() // a subagent's end is not the main turn's
     return next(e)
+  })
+
+  on('command.run', { command: 'workout' }, async ($, e) => {
+    const r = await runCommand($, e.args)
+    if (r.openPane === true) await $.ui.open({ id: PANE, title: 'Workout' }).catch(() => undefined)
+    return { text: r.text }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, ($, e) => Pane($, e))

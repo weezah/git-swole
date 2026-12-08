@@ -13,7 +13,8 @@ export const LIBRARY: readonly Exercise[] = [
   ex('desk-pushup', 'Desk push-ups', '💪', 'push', 'reps', [8, 15, 25], DS),
   ex('wall-pushup', 'Wall push-ups', '🧱', 'push', 'reps', [10, 18, 30], DS),
   ex('pushup', 'Push-ups', '🏋', 'push', 'reps', [5, 12, 25], ['floor']),
-  ex('tricep-dip', 'Chair dips', '🪑', 'push', 'reps', [5, 10, 18], ['equipment', 'desk-friendly']),
+  // Needs a fixed desk edge: never a rolling office chair, so not desk-friendly.
+  ex('tricep-dip', 'Desk-edge dips (sturdy desk)', '🪑', 'push', 'reps', [5, 10, 18], ['equipment']),
   // pull
   ex('towel-row', 'Towel rows', '🧻', 'pull', 'reps', [8, 12, 20], ['standing', 'equipment']),
   ex('scap-squeeze', 'Shoulder blade squeezes', '🔙', 'pull', 'reps', [10, 15, 25], DS),

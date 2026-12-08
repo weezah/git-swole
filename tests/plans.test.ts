@@ -82,3 +82,9 @@ test('amountFor prefers state.progress', () => {
   expect(amountFor(ex, 'intermediate', { progress: {} })).toBe(ex.base.intermediate)
   expect(amountFor(ex, 'intermediate', { progress: { [ex.id]: 17 } })).toBe(17)
 })
+
+test('dips are desk-edge dips, not desk-friendly chair dips (rolling chairs)', () => {
+  const dip = LIBRARY.find((e) => e.id === 'tricep-dip')!
+  expect(dip.name.startsWith('Desk-edge dips')).toBe(true)
+  expect(dip.tags.includes('desk-friendly')).toBe(false)
+})

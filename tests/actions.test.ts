@@ -169,7 +169,7 @@ test('rollover offers the last active day after several days', async () => {
 
 test('rollState applies progression only when due', () => {
   const ex = plan.exercises[0]!
-  const evs = [1, 2].map((i) => ({ t: i, day: '2026-12-05', action: 'shown' as const, exerciseId: ex.id, group: ex.group }))
+  const evs = [1, 2].flatMap((i) => (['shown', 'done'] as const).map((action) => ({ t: i, day: '2026-12-05', action, exerciseId: ex.id, group: ex.group })))
   const prev: State = { ...emptyState('2026-12-07'), lastProgressionDay: null }
   const on = rollState(prev, '2026-12-08', { config: { ...cfg, progression: true }, plan, events: evs, fetched: true })
   expect(on.state.progress[ex.id]).toBeGreaterThan(ex.base[plan.level])

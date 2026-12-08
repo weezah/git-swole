@@ -2,14 +2,13 @@ import { dayKey, dayStart } from '../core/day'
 import { isDue } from '../core/pacing'
 import { pickNext } from '../core/scheduler'
 import { progressionUpdates } from '../core/stats'
-import { emptyState } from '../core/validate'
-import type { Config, Group, HistoryEvent, Pending, Plan, State, Unit } from '../core/types'
+import { emptyState, UNIT_BOUNDS } from '../core/validate'
+import type { Config, Group, HistoryEvent, Pending, Plan, State } from '../core/types'
 import type { Storage } from '../io/storage'
 
 export type Ctx = { storage: Storage; config: Config; plan: Plan; now: number }
 
 const DAY_MS = 86_400_000
-const BOUNDS: Record<Unit, [number, number]> = { reps: [1, 50], seconds: [5, 120] }
 
 const progressionOn = (config: Config, plan: Plan): boolean =>
   config.progression ?? plan.goal === 'build-muscle'
@@ -90,7 +89,7 @@ export function makePending(
 ): Pending | null {
   const pick = pickNext(ctx.plan, state, excludeGroups ? { excludeGroups } : undefined)
   if (pick === null) return null
-  const [lo, hi] = BOUNDS[pick.exercise.unit]
+  const [lo, hi] = UNIT_BOUNDS[pick.exercise.unit]
   return {
     exerciseId: pick.exercise.id, group: pick.exercise.group,
     amount: Math.min(hi, Math.max(lo, Math.round(pick.amount))),

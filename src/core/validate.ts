@@ -11,6 +11,11 @@ const TAG_LIST: readonly Tag[] = ['floor', 'equipment', 'jumping', 'standing', '
 const UNIT_LIST: readonly Unit[] = ['reps', 'seconds']
 
 export const REPS_MIN = 1, REPS_MAX = 50, SECS_MIN = 5, SECS_MAX = 120
+/** The one definition of each unit's accepted amount range and its adjustment step. */
+export const UNIT_BOUNDS: Readonly<Record<Unit, readonly [number, number]>> = {
+  reps: [REPS_MIN, REPS_MAX], seconds: [SECS_MIN, SECS_MAX],
+}
+export const UNIT_STEP: Readonly<Record<Unit, number>> = { reps: 1, seconds: 5 }
 
 type Rec = Record<string, unknown>
 

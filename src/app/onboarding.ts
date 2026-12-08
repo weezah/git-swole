@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { WorkoutOnboarding } from 'claude-code'
 import type { Config, Goal, Group, Level, Limit, Pacing, Plan } from '../core/types'
 import { premadePlan } from '../core/plans'
-import { CONFIG_RANGES, PACING_RANGES, REPS_MAX, REPS_MIN, SECS_MAX, SECS_MIN, validateConfig, validatePlan } from '../core/validate'
+import { CONFIG_RANGES, PACING_RANGES, UNIT_BOUNDS, UNIT_STEP, validateConfig, validatePlan } from '../core/validate'
 import { MAX_WEIGHT, designYourOwn, sanitizePlan, validateCustomPlan } from './design'
 import type { ModelDollar } from './design'
 import { getStorage, nowOf, readSnapshot, reportError, safeRefresh, setView } from './session'
@@ -240,7 +240,7 @@ export function adjust($: Dollar, id: string, dir: 1 | -1): Promise<void> {
     if (f.draft === null) return {}
     const exercises = f.draft.exercises.map((x) => {
       if (x.id !== id) return x
-      const [lo, hi, step] = x.unit === 'seconds' ? [SECS_MIN, SECS_MAX, 5] : [REPS_MIN, REPS_MAX, 1]
+      const [lo, hi] = UNIT_BOUNDS[x.unit], step = UNIT_STEP[x.unit]
       const v = Math.min(hi, Math.max(lo, x.base[f.level] + dir * step))
       return { ...x, base: { ...x.base, [f.level]: v } }
     })

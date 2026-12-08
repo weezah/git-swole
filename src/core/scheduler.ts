@@ -25,11 +25,9 @@ export function pickNext(
   let best = candidates[0]!
   for (const g of candidates) if (deficit(g) > deficit(best)) best = g
 
-  let pick: Exercise | null = null
-  for (const e of plan.exercises) {
-    if (e.group !== best) continue
-    if (pick === null || (state.lastDoneAt[e.id] ?? 0) < (state.lastDoneAt[pick.id] ?? 0)) pick = e
-  }
-  if (!pick) return null
+  // `best` is in `present`, so the group has at least one exercise. Strict < keeps the first on ties.
+  const last = (e: Exercise) => state.lastDoneAt[e.id] ?? 0
+  const pick = plan.exercises.filter((e) => e.group === best)
+    .reduce((a, e) => (last(e) < last(a) ? e : a))
   return { exercise: pick, amount: amountFor(pick, plan.level, state) }
 }

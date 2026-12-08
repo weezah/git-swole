@@ -1,5 +1,5 @@
 import { drinkWater, done, skip, snooze } from '../app/actions'
-import { act, nowOf, readSnapshot } from '../app/session'
+import { act, loadSummaryMarkdown, nowOf, readSnapshot, setView } from '../app/session'
 import type { Snapshot } from '../app/session'
 import { dayStart } from '../core/day'
 import { capFor, isWaterDue } from '../core/pacing'
@@ -30,9 +30,19 @@ export function nextText(snap: Snapshot, now: number): string {
 }
 
 export async function Pane($: any, e: any) {
-  const { Box, Text, Button, Progress } = $.ui.resolve(e)
+  const { Box, Text, Button, Progress, Markdown } = $.ui.resolve(e)
   const snap: Snapshot | null = await readSnapshot($)
   if (snap === null) return <Text dimColor>Loading…</Text>
+  if (snap.view === 'summary') {
+    const text = await loadSummaryMarkdown($, snap)
+    return (
+      <Box flexDirection="column">
+        <Markdown text={text} />
+        <Button key="got-it" label="Got it" hotkey="g" hover={{ bold: true, scope: 'got-it' }}
+          onPress={() => setView($, 'today')} />
+      </Box>
+    )
+  }
   if (snap.view !== 'today') return <Text dimColor>{snap.view} view is coming soon.</Text>
 
   const now = await nowOf($)

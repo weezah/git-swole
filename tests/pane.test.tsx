@@ -113,14 +113,14 @@ for (const surface of ['terminal', 'desktop'] as const) {
 // the premade plan), so the hint is checked on the view's own text function.
 test('no exercises shows the setup hint', () => {
   const snap: Snapshot = {
-    state: emptyState('2026-12-08'), plan: { ...plan, exercises: [] }, config: cfg, streak: 0, notice: null, view: 'today',
+    state: emptyState('2026-12-08'), plan: { ...plan, exercises: [] }, config: cfg, streak: 0, notice: null, view: 'today', summaryDay: null,
   }
   expect(nextText(snap, NOW)).toBe('No exercises match your limits — run /workout setup')
 })
 
 test('nextText: paused, goal reached, prompts and long-task modes', () => {
   const st = emptyState('2026-12-08')
-  const mk = (state: State, config = cfg): Snapshot => ({ state, plan, config, streak: 0, notice: null, view: 'today' })
+  const mk = (state: State, config = cfg): Snapshot => ({ state, plan, config, streak: 0, notice: null, view: 'today', summaryDay: null })
   expect(nextText(mk({ ...st, pausedDay: st.day }), NOW)).toBe('Paused today')
   expect(nextText(mk({ ...st, resolvedToday: 8 }), NOW)).toBe('Daily goal reached')
   expect(nextText(mk({ ...st, promptsSinceLast: 1 }, { ...cfg, pacing: { mode: 'prompts', everyN: 3 } }), NOW)).toBe('next after 2 more prompts')

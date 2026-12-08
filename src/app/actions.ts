@@ -72,6 +72,15 @@ export async function drinkWater(ctx: Ctx): Promise<boolean> {
   }))
 }
 
+/** True only if this call's write set water.remindedAt (so only one tab toasts). */
+export async function markWaterReminded(ctx: Ctx): Promise<boolean> {
+  const { now, config } = ctx
+  return transact(ctx, false, (s) => {
+    if (!isWaterDue(config, s, now)) return null
+    return { value: true, state: { ...s, water: { ...s.water, remindedAt: now } } }
+  })
+}
+
 export async function pause(ctx: Ctx): Promise<boolean> {
   return (await transact(ctx, false, (s, log) => {
     if (s.pausedDay === s.day) return null

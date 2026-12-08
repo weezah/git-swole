@@ -8,7 +8,8 @@ import { dayKey } from '../core/day'
 import { defaultConfig, emptyState } from '../core/validate'
 import { premadePlan } from '../core/plans'
 import { capFor } from '../core/pacing'
-import { streak } from '../core/stats'
+import { daySummary, streak } from '../core/stats'
+import { summaryMarkdown } from '../ui/text'
 import { rollover } from './actions'
 import type { Ctx } from './actions'
 
@@ -19,10 +20,11 @@ export type Snapshot = {
   streak: number
   notice: string | null
   view: 'today' | 'summary' | 'onboarding' | 'review'
+  summaryDay: string | null
 }
 
 export const snapshot = atom({ plugin: 'workout-breaks', key: 'snapshot' } as const, null, {
-  shape: 'snapshot-1',
+  shape: 'snapshot-2',
 })
 
 // The state scan wants the atom declared in the file that reads it, so the pane
@@ -79,7 +81,7 @@ export async function makeCtx($: Dollar): Promise<{ ctx: Ctx; notice: string | n
 }
 
 /** Rolls the day if needed and reads everything from storage. No `$` involved. */
-export async function buildSnapshot(st: Storage, now: number, view: Snapshot['view'] = 'today'): Promise<Snapshot> {
+export async function buildSnapshot(st: Storage, now: number, view: Snapshot['view'] = 'today', summaryDay: string | null = null): Promise<Snapshot> {
   const { ctx, notice } = await ctxAt(st, now)
   await rollover(ctx)
   const { config, plan } = ctx
@@ -87,7 +89,7 @@ export async function buildSnapshot(st: Storage, now: number, view: Snapshot['vi
   const today = dayKey(now, config.dayStartsAtHour)
   const events = await st.readHistory(dayKey(now - 60 * 86_400_000, config.dayStartsAtHour))
   const run = streak(events, today, capFor(config, plan), config.streakThreshold)
-  return { state, plan, config, streak: run, notice, view }
+  return { state, plan, config, streak: run, notice, view, summaryDay }
 }
 
 /** Reloads everything from storage into the snapshot atom. */
@@ -95,7 +97,7 @@ export async function refresh($: Dollar): Promise<void> {
   const st = await getStorage($)
   const now = await nowOf($)
   const prev = await read($, snapshot)
-  const snap = await buildSnapshot(st, now, prev?.view ?? 'today')
+  const snap = await buildSnapshot(st, now, prev?.view ?? 'today', prev?.summaryDay ?? null)
   await update($, snapshot, () => snap)
 }
 
@@ -103,7 +105,7 @@ const failure = (err: unknown): string =>
   `Workout: couldn't read ~/.claude-workout (${err instanceof Error ? err.message : String(err)})`
 
 /** Puts an error notice into the snapshot (a fallback one when nothing was ever loaded). Never throws. */
-async function reportError($: Dollar, err: unknown): Promise<void> {
+export async function reportError($: Dollar, err: unknown): Promise<void> {
   try {
     const notice = failure(err)
     const now = await nowOf($)
@@ -113,7 +115,7 @@ async function reportError($: Dollar, err: unknown): Promise<void> {
       return {
         state: emptyState(dayKey(now, config.dayStartsAtHour)),
         plan: premadePlan(config.goal, config.level, config.limits),
-        config, streak: 0, notice, view: 'today' as const,
+        config, streak: 0, notice, view: 'today' as const, summaryDay: null,
       }
     })
   } catch { /* nothing left to report to */ }
@@ -184,3 +186,25 @@ export async function startSession($: Dollar): Promise<void> {
 // Compile-time guard: the atom's value type (src) and the contract's (types/index.d.ts) must be identical.
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 export const snapshotTypesMatch: Equal<Snapshot | null, WorkoutSnapshot> = true
+
+/** Switches the pane's view (and which day the summary view shows). Never throws. */
+export async function setView($: Dollar, view: Snapshot['view'], summaryDay: string | null = null): Promise<void> {
+  try {
+    await update($, snapshot, (prev) => (prev === null ? prev : { ...prev, view, summaryDay }))
+  } catch (err) {
+    await reportError($, err)
+  }
+}
+
+/** Markdown for the summary view's day, from history. Falls back to a short line on failure. */
+export async function loadSummaryMarkdown($: Dollar, snap: Snapshot): Promise<string> {
+  const day = snap.summaryDay
+  if (day === null) return ''
+  try {
+    const st = await getStorage($)
+    const events = await st.readHistory(day)
+    return summaryMarkdown(daySummary(events, day), day, snap.streak, [], snap.plan)
+  } catch (err) {
+    return failure(err)
+  }
+}

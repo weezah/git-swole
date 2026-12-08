@@ -73,6 +73,7 @@ declare module 'claude-code' {
     streak: number
     notice: string | null
     view: 'today' | 'summary' | 'onboarding' | 'review'
+    summaryDay: string | null
   } | null
 
   interface PluginState {

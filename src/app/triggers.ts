@@ -22,7 +22,7 @@ async function toastSet($: Dollar, ctx: Ctx, p: Pending): Promise<void> {
   if (pane !== undefined && pane.isPlaced && pane.isShown) return
   const name = ctx.plan.exercises.find((x) => x.id === p.exerciseId)?.name ?? p.exerciseId
   const amount = `${p.amount}${p.unit === 'seconds' ? ' s' : ''}`
-  $.ui.toast(`${amount} ${name}, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`, { place: 'bar', key: 'workout-set' })
+  $.ui.toast(`${amount} ${name}, bro. The gains won't make themselves — /swole show to open the git-swole pane, or /swole done`, { place: 'bar', key: 'workout-set' })
   noteSetToast(p)
 }
 

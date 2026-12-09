@@ -10,7 +10,7 @@ One line per terminal tab (multiple tabs share the same data):
 claude --plugin-dir /path/to/git-swole
 ```
 
-Open or hide the git-swole pane from the pane tab switcher (ctrl+x tab, as shown in the toast text). When the pane is hidden, a new set shows as a text toast instead; the toast goes away once that set is done, skipped or replaced.
+The pane opens by itself when a session starts, but Claude Code only shows a pane opened that way on a terminal of at least 144 columns (110 once you have opened it yourself). On a narrower terminal, run `/swole show`: a pane you open with a command shows at any width (beside the chat in the fullscreen layout from 110 columns, else above the prompt). When the pane is hidden, a new set shows as a text toast instead; the toast goes away once that set is done, skipped or replaced.
 
 The pane updates itself every minute even when nothing else happens: the "Next set in N min" countdown, a snooze running out (the set comes back) and the switch to a new day at 04:00.
 
@@ -34,7 +34,7 @@ A legend line in the pane shows the keys (terminals have no hover tooltips).
 
 ## Commands
 
-Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Skipping is a choice, bro. A weak one.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `12 Push-ups, bro. The gains won't make themselves — open the git-swole pane (ctrl+x tab) or /swole done`.
+Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups. Skipping is a choice, bro. A weak one.`, `💧 3 / 8. Hydrate or diedrate, bro.` Set toast: `12 Push-ups, bro. The gains won't make themselves — /swole show to open the git-swole pane, or /swole done`.
 
 `/swole <subcommand>` (no subcommand = `today`):
 
@@ -47,6 +47,7 @@ Example replies: `✓ 12 Push-ups done. Light weight, baby!`, `Skipped Push-ups.
 | `resume` | resume after a pause |
 | `setup` | open setup in the git-swole pane |
 | `config` | show the config file path and its values |
+| `show` | open the git-swole pane |
 | `done` | mark the current set done |
 | `skip` | skip the current set |
 | `snooze` | snooze the current set |

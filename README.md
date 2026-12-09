@@ -80,13 +80,14 @@ When a set shows up in the pane:
 | `k` | ⏭ | skip |
 | `w` | + | drank a glass of water 💧 |
 
-If the pane is hidden you get a short message instead. Open the pane with `ctrl+x tab`, or use the commands below.
+Don't see the pane? Run `/swole show`. Claude Code only opens it by itself in a wide terminal (144 columns or more), so on a narrower window you open it with the command. While it's hidden, a set shows up as a short message instead, and the commands below work too.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `/swole` | today's gains report |
+| `/swole show` | open the git-swole pane |
 | `/swole next` | give me another set now (for when you want more) |
 | `/swole done` / `skip` / `snooze` | act on the current set |
 | `/swole water` | log a glass of water |

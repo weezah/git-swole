@@ -8,11 +8,11 @@ import { buildSnapshot, failure, getStorage, makeCtx, nowOf, safeRefresh } from 
 import { startOnboarding } from './onboarding'
 import type { Dollar } from './session'
 
-export const SUBCOMMANDS = ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next'] as const
+export const SUBCOMMANDS = ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next', 'show'] as const
 
 export const COMMAND = {
   name: 'swole',
-  description: 'Swole breaks, bro: today, history, pause, resume, setup, config, done, skip, snooze, next, water',
+  description: 'Swole breaks, bro: today, history, pause, resume, setup, config, done, skip, snooze, next, show, water',
   argumentHint: `[${SUBCOMMANDS.join('|')}]`,
 }
 
@@ -31,6 +31,7 @@ const USAGE = [
   '  skip         skip the current set (leg day energy)',
   '  snooze       snooze the current set (rest between sets)',
   '  next         give me another set now (ignores the timer and the daily cap)',
+  '  show         open the git-swole pane',
 ].join('\n')
 
 const label = (amount: number, unit: string) => `${amount}${unit === 'seconds' ? ' s' : ''}`
@@ -51,6 +52,7 @@ export async function runCommand($: Dollar, rawArgs: string): Promise<CommandRes
       case 'setup':
         await startOnboarding($)
         return { text: 'Opening setup in the git-swole pane. Time to program your split.', openPane: true }
+      case 'show': return { text: 'Opening the git-swole pane. Do you even lift, bro?', openPane: true }
       case 'config': return { text: await configText($) }
       default: return { text: USAGE }
     }

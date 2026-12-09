@@ -94,7 +94,7 @@ test('hidden pane -> one toast with the exercise', async ($, on) => {
   const t = toasts.filter((x) => x.key === 'workout-set')
   expect(t.length).toBe(1)
   expect(t[0]!.text).toMatch(/^\d+ /)
-  expect(t[0]!.text).toContain('open the git-swole pane (ctrl+x tab) or /swole done')
+  expect(t[0]!.text).toContain('/swole show to open the git-swole pane, or /swole done')
 })
 
 test('visible pane -> no set toast', async ($, on) => {

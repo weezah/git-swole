@@ -100,7 +100,7 @@ test('registers the single swole command', async ($, on) => {
   const { registered } = await setup($, on)
   expect(registered.length).toBe(1)
   expect(registered[0].name).toBe('swole')
-  expect(registered[0].argumentHint).toBe('[today|history|water|pause|resume|setup|config|done|skip|snooze|next]')
+  expect(registered[0].argumentHint).toBe('[today|history|water|pause|resume|setup|config|done|skip|snooze|next|show]')
   expect(registered[0].description).toContain('Swole breaks')
 })
 
@@ -237,6 +237,13 @@ test('water counts and replies', async ($, on) => {
   expect(await run($, a.clock, 'water')).toContain('💧 2 / 8')
 })
 
+test('show opens the pane', async ($, on) => {
+  const a = await setup($, on)
+  const before = a.opened.count
+  expect(await run($, a.clock, 'show')).toContain('Opening the git-swole pane')
+  expect(a.opened.count).toBe(before + 1)
+})
+
 test('setup opens the pane in onboarding view', async ($, on) => {
   const a = await setup($, on)
   const before = a.opened.count
@@ -259,7 +266,7 @@ test('config shows path, json and the edit hint', async ($, on) => {
 test('unknown subcommand lists every subcommand', async ($, on) => {
   const { clock } = await setup($, on)
   const t = await run($, clock, 'dance')
-  for (const w of ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next']) {
+  for (const w of ['today', 'history', 'water', 'pause', 'resume', 'setup', 'config', 'done', 'skip', 'snooze', 'next', 'show']) {
     expect(t).toContain(w)
   }
 })
